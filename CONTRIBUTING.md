@@ -25,6 +25,10 @@ Keep the change focused and explain the user-visible problem, resulting behavior
 
 Add regression coverage at the affected behavior rather than duplicating implementation details. Generated HTML, traces, local fixtures and development notes are excluded from Git. Changes to production dependencies must include refreshed `npm run notices` output.
 
+## Update screenshots and docs
+
+Use the production preview and the fictional bookshop from **Try sample**. Capture the actual app, include useful interface context, and use alt text that names the controls or workflow shown. Record the build in the [documentation index](docs/README.md). Keep published release checksums and historical measurements tied to their original build.
+
 ## Report a bug
 
 Use the [bug form](https://github.com/arsxd/lattice/issues/new?template=bug_report.md). Include the app version, OS/browser, hosted/HTML/PWA mode, steps, expected/actual behavior and a minimal synthetic JSON example when possible. Omit private data and credentials from examples and screenshots.

@@ -14,4 +14,6 @@
 | [Contributing](../CONTRIBUTING.md)                   | Local development, focused changes and bug reports                                            |
 | [Changelog](../CHANGELOG.md)                         | Changes by version                                                                            |
 
-The screenshots show the released rc.4 app with the bundled fictional bookshop.
+The screenshots were captured from a local production build of [`fc2c3b3`](https://github.com/arsxd/lattice/commit/fc2c3b33525447d4234edd1396073f5e57314368) using the bundled fictional bookshop. The same commit is live on GitHub Pages. They show the current homepage, a sorted and filtered table, nested-value Details, Source and Review. The downloadable rc.11 release is a separate, versioned artifact.
+
+Start with the [illustrated walkthrough](USER-GUIDE.md#open-your-first-document), or see the [dark theme](images/table-dark.png).

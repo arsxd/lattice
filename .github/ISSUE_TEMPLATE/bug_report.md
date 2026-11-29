@@ -6,7 +6,7 @@ labels: bug
 
 ## Environment
 
-- Lattice version (home footer or bottom status bar):
+- Lattice version and build ID (hover the version in the home footer or bottom status bar):
 - OS and version:
 - Browser and version:
 - Offline HTML, hosted web, or installed PWA:
@@ -41,6 +41,5 @@ Redact sensitive content. If relevant, include browser console errors.
 
 ## File operations, if relevant
 
-- Open / Save / Save as / Download / Reload source:
+- Open / Save / Save as / Download / Reload file:
 - Did another editor modify the file?
-- Does the issue reproduce with the bundled example?

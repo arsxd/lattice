@@ -6,7 +6,7 @@ Please report security problems privately, not in a public issue:
 
 **[Report a vulnerability](https://github.com/arsxd/lattice/security/advisories/new)** (GitHub private vulnerability reporting).
 
-Include the Lattice version (home footer or status bar), browser and OS, and steps to reproduce. Use a small synthetic JSON file; do not send private data or file paths.
+Include the Lattice version and build ID, browser and OS, and steps to reproduce. The version tooltip in the home footer or status bar shows the build ID. Use a small synthetic JSON file; do not send private data or file paths.
 
 Lattice is maintained by one person. Reports are handled on a best-effort basis; there is no guaranteed response time.
 

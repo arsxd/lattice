@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en" data-type="software">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="theme-color" content="#f4f6fb" />
+    <title>Lattice JSON Workbench — Edit JSON like a spreadsheet</title>
+    <meta
+      name="description"
+      content="Browse nested JSON, edit it like a spreadsheet, and review changes side by side. Lattice works in your browser and is open source."
+    />
+    <link rel="canonical" href="https://arsxd.github.io/lattice/site/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Lattice JSON Workbench" />
+    <meta
+      property="og:description"
+      content="Edit JSON like a spreadsheet and review changes side by side."
+    />
+    <meta property="og:url" content="https://arsxd.github.io/lattice/site/" />
+    <meta
+      property="og:image"
+      content="https://arsxd.github.io/lattice/site/images/table.png"
+    />
+    <meta
+      property="og:image:alt"
+      content="Lattice displaying a fictional book catalogue as an editable table"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../icon-192.png" type="image/png" />
+    <link rel="stylesheet" href="./site.css" />
+    <script defer src="./site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header wrap">
+      <a class="wordmark" href="./" aria-label="Lattice homepage">
+        <img src="../icon-192.png" width="36" height="36" alt="" />
+        <span>Lattice<span class="wordmark-caption">JSON Workbench</span></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#workflow">How it works</a>
+        <a href="https://github.com/arsxd/lattice/blob/main/docs/USER-GUIDE.md"
+          >User guide</a
+        >
+        <a href="https://github.com/arsxd/lattice">GitHub</a>
+      </nav>
+      <a class="button button-outline header-open" href="../"
+        >Open editor <span aria-hidden="true">↗</span></a
+      >
+    </header>
+
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-intro" data-enter>
+          <h1 id="hero-title">Edit JSON like<br />a spreadsheet.</h1>
+          <div class="hero-actions">
+            <p>
+              Browse nested data, edit a few cells, and see exactly what changed
+              before you save.
+            </p>
+            <div class="actions">
+              <a class="button button-primary" href="../"
+                >Open Lattice <span aria-hidden="true">↗</span></a
+              >
+              <a class="text-link" href="#download">Get offline HTML</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="workbench" aria-label="Lattice editor preview">
+          <div class="workbench-bar">
+            <span class="sample-file">bookshop-workspace.json</span>
+            <div
+              class="view-switcher"
+              role="group"
+              aria-label="Preview editor views"
+              hidden
+            >
+              <button
+                type="button"
+                data-view="table"
+                aria-pressed="true"
+                aria-controls="preview-panel"
+              >
+                Table
+              </button>
+              <button
+                type="button"
+                data-view="source"
+                aria-pressed="false"
+                aria-controls="preview-panel"
+              >
+                Source
+              </button>
+              <button
+                type="button"
+                data-view="review"
+                aria-pressed="false"
+                aria-controls="preview-panel"
+              >
+                Review
+              </button>
+            </div>
+          </div>
+          <a
+            id="preview-panel"
+            class="preview-panel"
+            href="./images/table.png"
+            aria-label="View full Table screenshot"
+          >
+            <img
+              id="preview-image"
+              src="./images/table.png"
+              width="1600"
+              height="800"
+              alt="Lattice table with the Browse pane, a selected book title, price sorting, and a column filter."
+              fetchpriority="high"
+            />
+          </a>
+          <span class="sr-only" id="preview-status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section
+        class="workflow wrap"
+        id="workflow"
+        aria-labelledby="workflow-title"
+      >
+        <div class="workflow-intro">
+          <h2 id="workflow-title">One file.<br />Three ways to work.</h2>
+          <p>Go from a spreadsheet cell to its exact JSON and back again.</p>
+        </div>
+        <dl class="views">
+          <div>
+            <dt>Table</dt>
+            <dd>
+              Edit cells, sort and filter rows, search nested data, and open an
+              object or array as its own table.
+            </dd>
+          </div>
+          <div>
+            <dt>Source</dt>
+            <dd>
+              Edit a selected section or the whole document. Pretty-print,
+              compact, or minify the JSON.
+            </dd>
+          </div>
+          <div>
+            <dt>Review</dt>
+            <dd>
+              Compare your edits with the opened or saved version. Restore
+              individual changes in the side-by-side diff.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="download" id="download" aria-labelledby="download-title">
+        <div class="wrap download-inner">
+          <div>
+            <h2 id="download-title">Your files stay on your device.</h2>
+            <p>
+              Open Lattice in your browser or keep the standalone HTML for
+              offline use. You can try the built-in sample without opening a
+              file of your own.
+            </p>
+          </div>
+          <div class="actions">
+            <a class="button button-light" href="../"
+              >Open Lattice <span aria-hidden="true">↗</span></a
+            >
+            <a
+              class="button button-dark-outline"
+              href="https://github.com/arsxd/lattice/releases/download/v1.0.0-rc.11/Lattice-Offline.html"
+              >Download offline HTML <span aria-hidden="true">↓</span></a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer wrap">
+      <a class="wordmark" href="./">
+        <img src="../icon-192.png" width="30" height="30" alt="" />
+        Lattice
+      </a>
+      <span>Open source under 0BSD</span>
+      <nav aria-label="Project links">
+        <a href="https://github.com/arsxd/lattice/blob/main/docs/USER-GUIDE.md"
+          >User guide</a
+        >
+        <a href="https://github.com/arsxd/lattice">GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

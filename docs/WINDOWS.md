@@ -15,9 +15,9 @@ Use a disposable file and keep its original copy.
 3. Modify the original file externally, then try Save to check conflict handling. Reload file and inspect the current location and selection.
 4. Check keyboard and menu clipboard actions, including denied permissions.
 5. Enable Local recovery, edit a value or leave an incomplete Source draft, wait at least two seconds, and reopen. Restore the draft and save a copy. Turn recovery off to remove stored drafts.
-6. Load the hosted app online, close it, disconnect and reopen to check offline startup. For updates, save and close all app windows and tabs before reopening.
+6. Load the hosted app online, close it, disconnect and reopen to check offline startup. For updates, save and close documents in the target window, then choose **Update now**. Check the version tooltip after reload for the build ID. With a build that lacks **Update now**, close all Lattice windows and tabs after saving, then reopen.
 7. Freeze rows and columns in a multiline table, scroll in both directions, edit, resize, filter, sort and unfreeze. Wide pages may disable row freezing to preserve rendering bounds.
 
-For bug reports, include browser version, OS, display scaling, hosted/offline mode, reproduction steps and expected versus actual behavior. Remove personal data and file paths.
+For bug reports, include the Lattice version and build ID, browser version, OS, display scaling, app mode, steps and expected versus actual behavior. Remove personal data and file paths.
 
 For the current release candidate, record results using the [candidate checklist](RELEASE-CANDIDATE.md).
