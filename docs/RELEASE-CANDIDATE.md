@@ -6,7 +6,7 @@ Download `Lattice-Offline.html` and `SHA256SUMS.txt` from [v1.0.0-rc.11](https:/
 
 ## Published build
 
-rc.11 was published on November 25, 2026 (India time) from main commit `b043644`. The [release workflow](https://github.com/arsxd/lattice/actions/runs/45469283646) passed web verification and Chromium tests on Linux, Windows and macOS, then deployed GitHub Pages from the same commit.
+rc.11 was published on November 24, 2026 at 19:25 UTC from main commit `b043644`. The [release workflow](https://github.com/arsxd/lattice/actions/runs/45469283646) passed web verification and Chromium tests on Linux, Windows and macOS, then deployed GitHub Pages from the same commit.
 
 SHA-256 for the published `Lattice-Offline.html`:
 
@@ -15,6 +15,10 @@ SHA-256 for the published `Lattice-Offline.html`:
 ```
 
 Manual gates M1–M7 remain pending.
+
+## Hosted build shown in the docs
+
+The screenshots show [build `fc2c3b3`](https://github.com/arsxd/lattice/commit/fc2c3b33525447d4234edd1396073f5e57314368). Its [Pages workflow](https://github.com/arsxd/lattice/actions/runs/46163921593) passed the web build and unit checks, plus browser checks on Linux, Windows and macOS. These results apply to that commit. The published rc.11 HTML and checksum above identify the downloadable candidate.
 
 ## Unresolved reports
 
@@ -51,7 +55,7 @@ Target combinations: macOS Chrome and Windows Chrome/Edge, using the browser ver
 | M3  | Sort/filter, edit simple arrays, navigate nested tables and document tabs, copy/paste, resize and freeze/unfreeze                  | Operations affect intended cells; selection, indicators and previews remain consistent; no sustained hang |
 | M4  | Edit Source and Review; try invalid JSON, Undo/Redo, per-change restore and closing a dirty draft                                  | Invalid changes cannot silently reach saved data; draft protections and undo remain usable                |
 | M5  | Enable recovery, leave an incomplete draft, wait for its checkpoint, reopen and restore; then disable recovery                     | Complete draft retained, including sibling JSON outside scoped Source; disabling removes recovery records |
-| M6  | Installed PWA: start after disconnecting; reconnect for an update, save, close all windows and reopen                              | Cached app starts offline; update does not discard unsaved work; newer app loads after reopening          |
+| M6  | Installed PWA: start offline, reconnect for an update, save and close documents, then use Update now and check the build ID        | Cached app starts offline; update does not discard unsaved work; newer app loads after reopening          |
 | M7  | Keyboard-only workflow, light/dark themes, native 200% zoom and display scaling; screen-reader checks from the accessibility guide | Controls and data remain reachable, readable and understandable; no blocking focus/announcement defect    |
 
 Use a separate copy of important data. Results can contain the data shape and approximate size without sharing its contents. Native file access depends on browser support and permission; Download is the documented fallback. No exclusive file lock or three-way merge is promised.
@@ -66,4 +70,4 @@ Use the candidate for roughly a week of normal work alongside the targeted check
 
 Publish v1.0.0 only after automated gates pass, the targeted manual results are recorded, and no unresolved release blocker remains. The project license decision is complete: project code is 0BSD; third-party notices retain their own terms. Accessibility or browser limitations that remain must be explicit and must not prevent the documented core workflows in the target combinations.
 
-The previous downloadable prerelease remains available for rollback. Save/export your files before changing versions; switching app versions does not undo saved JSON changes. PWA updates remain passive—save and close all app windows before reopening.
+The previous downloadable prerelease remains available for rollback. Save/export your files before changing versions; switching app versions does not undo saved JSON changes. For PWA update instructions, see [Installation and updates](USER-GUIDE.md#installation-and-updates).

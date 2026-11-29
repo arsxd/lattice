@@ -15,6 +15,14 @@ Summary of everything since the first public preview. This entry becomes the 1.0
 - **Project health.** 0BSD license with third-party notices, protected main with Windows, Linux and macOS checks, lint checks for React hooks and accessibility, and a [security policy](SECURITY.md).
 - **Not in 1.0.** Formulas, charts, JSON Schema validation, and Excel/CSV import.
 
+### Hosted changes since rc.11
+
+- Give **Open JSON file…** a dedicated position on the home screen. Place the drop hint below it and explain Save or Download in the toolbar.
+- Add **Open row as table** and a compact, syntax-coloured JSON preview in Details. Account for the table-opening icon when sizing columns.
+- Select and resize multiple rows or columns together. Add sheets from the bottom tab strip and navigate overflowing document tabs with scroll buttons.
+- Reveal shortcuts for Browse, Details, Source, Review, Reload file and wrapping with Alt or Option.
+- Refresh Browse after reload, show when Find filters rows, and clarify the available update and save actions.
+
 ## 1.0.0-rc.11 — 2026-11-25
 
 Stabilisation release. No new features.

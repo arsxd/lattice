@@ -1,20 +1,20 @@
 # Performance and limits
 
-**Historical measurements:** the first two tables below were recorded before rc.4. The [rc.8 measurements](#rc8-measurements) section re-measures the same workflows. They describe one synthetic shape on one machine, not a current-version benchmark or supported maximum.
+**Historical measurements:** the first two tables below were recorded before rc.4. The [rc.9 measurements](#rc9-measurements) section re-measures the same workflows. They describe one synthetic shape on one machine, not a current-version benchmark or supported maximum.
 
 Measured 2026-11-13 on Apple M4, macOS arm64, Chromium 158.0.8127.18. Production build, 1440 × 900 viewport, no CPU throttling. Three runs per size; fresh page per run in a reused browser. Generic product records include strings, numbers, booleans, arrays and nested objects.
 
 ## Current input and preview limits
 
-| Area                     | Limit                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| Input                    | UTF-8; 64 MiB file limit, 256 nesting levels and a four-million-token indexing budget |
-| Table projection         | 500 rows per page; up to 200 record fields                                            |
-| Bulk operations          | 10,000 cells; clipboard value-character limit of 16,777,216                           |
-| Value checklist          | 2,000 distinct values                                                                 |
-| Inline/value-bar preview | 4,096 characters; truncated value-bar previews cannot be committed                    |
-| Details raw preview      | 8,192 characters                                                                      |
-| Details contents table   | 20 rows, 10 columns, 100 cells, 32,768 source characters, 12 AST levels               |
+| Area                     | Limit                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Input                    | UTF-8; 64 MiB file limit, 256 nesting levels and a four-million-token indexing budget                |
+| Table projection         | 500 rows per page; up to 200 record fields                                                           |
+| Bulk operations          | 10,000 cells; clipboard value-character limit of 16,777,216                                          |
+| Value checklist          | 2,000 distinct values                                                                                |
+| Grid / value-bar preview | Up to 4,096 characters. The grid shares a page budget and oversized value-bar previews are read-only |
+| Details JSON preview     | 8,192 characters in a 168 px scroll area                                                             |
+| Details contents table   | 20 rows, 10 columns, 100 cells, 32,768 source characters, 12 AST levels                              |
 
 Accepted size is not a guarantee of smooth interaction. Source/Review, wide or deeply nested data, multiple open files and device/browser memory can dominate cost. Use a separate copy when evaluating a large file.
 
@@ -32,7 +32,7 @@ All nine runs completed without page errors. Each measured view rendered 216 dat
 
 The file input uses an on-disk fixture path. Passing a large in-memory buffer through automation injected an artificial file-transfer long task; those preliminary timings were excluded.
 
-## rc.8 measurements
+## rc.9 measurements
 
 Re-measured 2026-11-23 on Apple M4, macOS arm64, Chromium 158.0.8127.18 (Playwright), production preview of the code released as rc.9, including the column-menu fix below. Same fixtures as above, three runs per size. The script was updated for the current grid (hidden Index column, lettered column buttons, JSON-form value bar). Slow steps now wait on a per-frame check instead of Playwright's assertion retries, which poll at 100 to 1,000 ms steps and inflated earlier sort figures by up to about 350 ms. Sort and Re-sort include opening the column menu, its short fade and loading its value list.
 

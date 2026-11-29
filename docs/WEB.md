@@ -9,13 +9,15 @@ Lattice v1.0.0-rc.11 distributes a hosted PWA and a single-file offline HTML. Na
 - `npm run offline:build`: builds `output/Lattice-Offline.html`, embedding code, styles, favicon, document/validation workers.
 - `npm run pwa:build`: creates `dist` with a manifest, icons and hashed-cache service worker.
 
+The public product site lives at [`/lattice/site/`](https://arsxd.github.io/lattice/site/). Vite copies its static files from `public/site/`, and the PWA build copies three screenshots from `docs/images/`. The editor service worker leaves site requests to the browser. Preview the site after `npm run pwa:build` with `npm run web:preview` and open `/site/`.
+
 GitHub Pages deploys only `main` after verification. Feature-branch workflow dispatch verifies without deployment. Generated output, traces, local fixtures and private development notes are ignored by Git.
 
 ## Data and revisions
 
 Each document has its own worker-backed text/AST engine. Mutations and bulk operations guard the canonical revision; numbers and string tokens are retained as text. Source formatting and document operations run in the document worker. Pretty-print applies whitespace edits in one join rather than repeatedly copying the whole document; Compact uses bounded inline candidates and original AST token slices to keep short containers inline without re-serializing values; Minify removes only whitespace outside strings. Source visual wrapping does not mutate text. A mapped CodeMirror decoration and gutter marker track the selected value; whole-draft formatting clears the positional marker. Review validation uses a separate worker. Its baseline is read-only, current pane editable; per-hunk restore changes only the draft. Strict review Apply validates again in the canonical worker and creates one undoable document commit. Source can still represent invalid repair drafts. LF/CRLF replacement and cross-pane restoration use CodeMirror Text to avoid doubled carriage returns.
 
-Reload retains the nearest available nested location, remaps query columns by name and role, locates the previous row once after filtering/sorting, and restores its page/active cell and compatible scroll position. Deleted cells clear selection. Multi-cell ranges collapse to the active cell. Array paths are positional; no heuristic record identity is invented. Reload resets undo/navigation history.
+Reload retains the nearest available nested location, remaps query columns by name and role, locates the previous row once after filtering/sorting, and restores its page/active cell and compatible scroll position. Deleted cells clear selection. Multi-cell ranges collapse to the active cell. Expanded Browse nodes refresh against the new document revision. Array paths are positional; no heuristic record identity is invented. Reload resets undo/navigation history.
 
 ## Local persistence and file access
 
@@ -31,11 +33,11 @@ The service worker caches application assets, not JSON files. Once successfully 
 
 ## Rendering and freeze limits
 
-Find uses escaped literal matching with optional case sensitivity and Unicode-aware whole-word boundaries. Result counts and navigation refer to matching cells after filtering/sorting; large nested values are searched through their bounded display preview. Sort/filter state remains view-only.
+Find uses escaped literal matching with optional case sensitivity and Unicode-aware whole-word boundaries. Result counts and navigation refer to matching cells after filtering/sorting; Find searches complete nested values when the display preview misses a match. The table can show a snippet around a match beyond the preview. Sort/filter state remains view-only.
 
 The table uses 500-row pages and virtualized columns/rows. Frozen columns use the grid's native support. Frozen rows use the public editable Row renderer with measured cumulative heights and bounded page rendering: at most 10,000 cells including the gutter, at most 40% viewport height. Larger pages retain virtualization and column freezing. Resizing/wrapping can pause unsafe freezes; no fixed-height row offsets or private grid internals are used.
 
-Details tables cap 20 rows, 10 columns, 100 cells, 32,768 source characters and 12 AST levels. The scroll region is at most 288px high; headers stay single-line and values at most three lines. Raw JSON previews cap 8,192 characters; inline and value-bar previews cap 4,096. Truncated value-bar previews are read-only. Wrapped nested cells grow to at most five automatic lines; manual row resizing can reveal more of the loaded preview. Exact JSON notation distinguishes text from other types in the value bar. Exact Source/Copy JSON remain available. These bounds do not guarantee every accepted 64 MiB file will feel equally responsive.
+Details tables cap 20 rows, 10 columns, 100 cells, 32,768 source characters and 12 AST levels. The scroll region is at most 288px high; headers stay single-line and values at most three lines. The Details JSON preview is syntax-coloured with an 8,192-character cap and a 168 px scroll area. Grid previews are bounded by a page budget, with a 4,096-character maximum in wrap mode. Oversized value-bar previews are read-only. Nested cells usually wrap to five automatic lines, with extra room on small tables. Manual resizing can reveal more of the loaded preview. Exact JSON notation distinguishes text from other types in the value bar. Exact Source/Copy JSON remain available. These bounds do not guarantee every accepted 64 MiB file will feel equally responsive.
 
 ## Verification boundaries
 

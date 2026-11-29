@@ -4,9 +4,11 @@
 
 ## Open your first document
 
-Open a JSON file, drop it onto the app, or choose **Try sample**. The downloaded HTML opens directly in a desktop browser; no Node.js or server is needed. Try the fictional sample to get familiar with editing and Save/Download.
+Choose **Open JSON file…**, drop a file anywhere on the home screen, or choose **Try sample** to open the fictional bookshop. The downloaded HTML opens directly in a desktop browser.
 
-![Lattice welcome screen with file opening and the sample workspace](images/home.png)
+On the sample’s **books** sheet, double-click a price, change it and press **Enter**. Choose **Review changes** to see the edit, then close Review and use **Save** or **Download**.
+
+![Lattice home screen showing Open JSON file, the drop hint, New document, Try sample and local recovery](images/home.png)
 
 Each file opens in a document tab with its own worker and undo history. A drop can contain up to eight files totalling 64 MiB. Finish an active cell edit before dropping more files. Invalid or empty JSON opens in Source with an explanation; the original text is retained for repair.
 
@@ -16,14 +18,14 @@ The bottom tabs expose document sections. Choose **+** at the end of the sheet t
 
 Click once to select, then type to replace the value. Double-click a value or press **F2** to edit from the end. **Enter** commits and moves down; **Shift+Enter** moves up. **Tab** moves right and **Shift+Tab** left. **Escape** cancels. Clicking away applies valid cell/value-bar input; invalid input stays available for correction.
 
-The value bar edits the selected value directly. Its chevron expands the display to a bounded height; its table icon opens a selected object or array. In the value bar, **Enter** applies, **Shift+Enter** inserts a line break, and **Escape** cancels.
+The value bar edits the selected value directly. Its chevron expands long values. **Open as table** opens a selected object or array in the grid. In the value bar, **Enter** applies, **Shift+Enter** inserts a line break, and **Escape** cancels.
 
-| Input or state                       | Meaning                                                                            |
-| ------------------------------------ | ---------------------------------------------------------------------------------- |
-| `0` in the value bar                 | A JSON number                                                                      |
-| `"0"` in the value bar               | A JSON string                                                                      |
-| `""` entered in a cell               | Empty text                                                                         |
-| A subtly shaded, blank property cell | The property is absent; it remains editable                                        |
+| Input or state                       | Meaning                                             |
+| ------------------------------------ | --------------------------------------------------- |
+| `0` in the value bar                 | A JSON number                                       |
+| `"0"` in the value bar               | A JSON string                                       |
+| `""` entered in a cell               | Empty text                                          |
+| A subtly shaded, blank property cell | The property is absent; it remains editable         |
 | A blank, unshaded value cell         | Inspect Details to distinguish empty text from null |
 
 The grid colors boolean values and uses quotes for text that looks like a JSON number, boolean, null, or empty container, such as `"334"`, `"true"`, `"null"`, `"{}"`, or `"[]"`. Empty objects and arrays appear as `{}` and `[]`. Existing values retain their type. A consistent column type guides entry into missing/null cells; otherwise these default to text. Use **Change type…** in Details to make an explicit type change. Merely opening and finishing an untouched missing cell does not create a property.
@@ -32,11 +34,15 @@ Object Key cells can be renamed; generated array indices are read-only. A key se
 
 ## Read nested values
 
-Nested cells show bounded JSON previews. Double-click/F2 edits eligible values; **Ctrl/Cmd+click**, **Open row**, or the value-bar table icon opens a container separately. Small nested contents can be inspected as a table in Details.
+Nested cells show a compact preview. Select a container cell and choose **Open as table** in the value bar, or Ctrl/Cmd-click the cell. Select one row containing an object or array and choose **Open row as table**. Both actions take you to the nested data so you can work with it in the grid.
 
-**Wrap text** expands only overflowing rows, up to five automatic lines for nested previews and three for ordinary values. Manually increasing row height reveals more of the loaded preview. An ellipsis signals clipped or truncated content. It does not mean the stored JSON has been shortened.
+Open **Details** to inspect the path, JSON type and a compact contents table. Expand **JSON preview** when available to see formatted JSON in a short scroll area. **Copy JSON** copies the full value.
 
-Inline/value-bar previews are bounded at 4,096 characters. Oversized values use a read-only preview so truncated text cannot overwrite the original. The compact JSON preview in Details is scrollable and stops at 8,192 characters. Source and **Copy JSON** provide complete values.
+![Details pane showing a book's nested object as a contents table and a syntax-coloured JSON preview](images/details.png)
+
+**Wrap text** expands overflowing rows. The usual automatic limits are five lines for nested previews and three for ordinary values. Small tables can use more of the available height. Drag a row edge to reveal more of the loaded preview. An ellipsis indicates that more text is available.
+
+Grid previews are bounded. Wrapped previews use up to 4,096 characters, subject to a shared page budget. The value bar uses a read-only preview for oversized values. The Details JSON preview stops at 8,192 characters. Source and **Copy JSON** provide complete values.
 
 ## Select, copy and paste
 
@@ -57,7 +63,20 @@ Row labels start at 1 and follow the current display order. JSON array indices s
 | Edit / cancel         | F2 / Escape                   |
 | Document undo / redo  | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z |
 
-Clipboard values use quoted TSV compatible with spreadsheet cells. Copy uses complete values, not cell previews. Hold **Alt** (**Option** on macOS) to reveal shortcut letters. **Alt+A** adds a row and **Alt+C** opens Add column. **Alt+O** toggles Browse and **Alt+L** toggles Details in Table view. **Alt+U** opens Source, **Alt+G** opens or closes Review changes, and **Alt+W** toggles wrapping in Table or Source. In an open context menu, release Alt and press the underlined letter, such as **D** to duplicate a row. Use **Shift+E** for Delete in that menu. Copy and Paste from the context menu depend on clipboard permission. Inside a text editor, normal browser text selection applies.
+Copy uses complete values in spreadsheet-compatible TSV. Copy and Paste from the context menu depend on clipboard permissions.
+
+Hold **Alt** (**Option** on macOS) to reveal action letters. Use these shortcuts outside text fields and editors.
+
+| Action                        | Shortcut      |
+| ----------------------------- | ------------- |
+| Toggle Browse / Details       | Alt+O / Alt+L |
+| Open Source / toggle Review   | Alt+U / Alt+G |
+| Toggle wrapping / open Freeze | Alt+W / Alt+Z |
+| Add row / column              | Alt+A / Alt+C |
+| Add property / item           | Alt+Y / Alt+I |
+| Reload file                   | Alt+R         |
+
+Shortcuts follow control availability. In an open context menu, release Alt and press the underlined letter, such as **D** to duplicate a row. Use **Shift+E** for Delete in that menu.
 
 Paste validates the entire operation before applying it as one undo step. It does not grow the table. It can cross pages within the filtered/sorted table, but requires one adjacent destination and compatible writable cells. Empty pasted text stays empty text in a string cell; in non-string cells, blank paste becomes null. Fill down repeats the top selected value; it does not generate a numeric series.
 
@@ -71,7 +90,7 @@ Use the header chevron for ascending/descending sort and a searchable value chec
 
 Active **Sort** and **Filters** controls appear beside Table/Source. Use their × actions to clear sort or all filters. Open Filters to inspect active columns and clear one. Checklists show up to 2,000 distinct values and report truncation.
 
-**Find in this table** highlights matches and shows the number of matching **cells**, not individual text occurrences. Use its previous/next buttons, **Enter** / **Shift+Enter**, **Match case** and **Match whole word**. Find filters matching rows separately from column checklists. Find searches full nested values and can show a snippet when a match is beyond the cell preview. The query and matching options carry across sheets within the open file. Each sheet shows its own matches. Searches stay separate across files.
+**Find in this table** highlights matches and counts matching cells and column names. **Filtered by Find** appears beside the Table/Source switch while the query is active. Use its × to clear the search. Use its previous/next buttons, **Enter** / **Shift+Enter**, **Match case** and **Match whole word**. Find filters matching rows separately from column checklists. Find searches full nested values and can show a snippet when a match is beyond the cell preview. The query and matching options carry across sheets within the open file. Each sheet shows its own matches. Searches stay separate across files.
 
 ## Source
 
@@ -101,7 +120,7 @@ Menus and controls use brief motion. Your system’s Reduce Motion setting disab
 
 **Review changes** compares the opened/saved baseline on the left with the current editable draft on the right.
 
-![Two price edits shown as separate changes with unchanged lines collapsed](images/review.png)
+![Review changes showing the opened and edited JSON side by side, two changed prices and arrows for restoring individual edits](images/review.png)
 
 - **Previous / Next change** navigates changed regions.
 - **Show / Hide unchanged lines** expands or collapses context, including context expanded manually.
@@ -116,7 +135,7 @@ Review compares with the stored baseline, not a newly modified disk file; it is 
 
 | Action      | Behavior                                                                                         |
 | ----------- | ------------------------------------------------------------------------------------------------ |
-| Save        | Write back through a retained file handle where the browser supports and permits it.             |
+| Save        | Write to a linked file, or choose a destination if the browser supports its file picker.         |
 | Save as…    | Choose a destination through a supported browser picker.                                         |
 | Download    | Export an edited copy. The app cannot confirm it reached disk, so the document remains unsaved.  |
 | Reload file | Read the retained source again, or ask you to select it again when direct access is unavailable. |
@@ -131,13 +150,15 @@ Click or right-click the bottom filename for **file information** and **Copy fil
 
 ## Layout and themes
 
-Resize columns at header edges and rows at their lower number-cell edge. Titles wrap independently of cell contents. Initial widths sample up to 50 displayed rows, remain bounded for wide tables and use spare width for longer two-column values. Manual sizes take precedence.
+Resize columns at their header edges and rows at the lower edge of the row number. To resize several together, select their row numbers or column letters, then drag a divider on one selected header. The selected rows or columns on screen resize together as you drag.
 
-Toggle **Browse** / **Details** and drag their boundaries to resize them. Focus a boundary and use Left/Right for keyboard resizing; Home or double-click resets it. Details can occupy up to half a wide window and overlays at narrower sizes. Pane widths are local preferences.
+Titles wrap independently of cell contents. Automatic widths sample up to 50 displayed rows and account for the nested-table icon. Manual sizes take precedence.
+
+Toggle **Browse** / **Details** and drag their boundaries to resize them. Focus a boundary and use Left/Right for keyboard resizing; Home or double-click resets it. Details can occupy up to half a wide window. Pane widths are local preferences.
 
 Freeze first/selected rows or columns through **Freeze**. Freezing uses a prefix through the selected boundary, not independent scattered rows. Frozen rows are limited to 40% of grid height and pages of at most 10,000 rendered cells, including the gutter; frozen columns must leave 40% of the width scrollable. Unsafe freezes pause after resizing/wrapping instead of compromising the view.
 
-Use the System, Light and Dark controls in the top-right corner to choose a theme. See [accessibility checks](ACCESSIBILITY.md) for tested keyboard behavior and remaining manual checks.
+Use the System, Light and Dark controls in the top-right corner to choose a theme. [See the dark theme](images/table-dark.png). See [accessibility checks](ACCESSIBILITY.md) for tested keyboard behavior and remaining manual checks.
 
 ## Optional recovery
 
@@ -151,7 +172,9 @@ Recovery does not reconnect file handles, restore undo history or replace saving
 
 Install the hosted app through a supported browser's prompt or menu. Load it online once and let caching complete before going offline. The service worker caches app assets, not your JSON files.
 
-**Update available** means a newer cached app is waiting. If **Update now** is available, save your work, close the documents in that window, then choose **Update now**. In older builds, close every Lattice tab and app window after saving, then reopen. **Keep working** dismisses the explanation without reloading. Offline update checks wait for connectivity.
+When **Update available** appears, save your work and close the documents in that window. Open the update prompt and choose **Update now**. Lattice reloads that window to finish updating. Choose **Keep working** to dismiss the prompt. If an older build lacks **Update now**, save your work, close every Lattice tab and window, then reopen.
+
+To check which build loaded, hover the version in the home footer or status bar. The build ID can change while the version label stays the same.
 
 The standalone HTML has no service worker. To update it, download the newer release, save your work, close the old file and open the new one. Replacing an HTML file does not update an already open tab.
 

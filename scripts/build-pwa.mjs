@@ -1,5 +1,15 @@
-import { readFile, writeFile, readdir, copyFile } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  readdir,
+  copyFile,
+  mkdir,
+} from "node:fs/promises";
 import { createHash } from "node:crypto";
+await mkdir("dist/site/images", { recursive: true });
+for (const view of ["table", "source", "review"])
+  await copyFile(`docs/images/${view}.png`, `dist/site/images/${view}.png`);
+
 const assets = (await readdir("dist/assets")).map((x) => "./assets/" + x);
 const files = [
   "./",
@@ -43,6 +53,7 @@ await writeFile(
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
 self.addEventListener('message',event=>{if(event.data==='lattice-activate-update')event.waitUntil(self.skipWaiting())});
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('lattice-')&&key!==CACHE).slice(0,-1).map(key=>caches.delete(key)))),self.clients.claim()])));
-self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;event.respondWith(caches.open(CACHE).then(async cache=>{const cached=await cache.match(event.request,{ignoreVary:true})||await caches.match(event.request,{ignoreVary:true});if(cached)return cached;try{return await fetch(event.request)}catch(error){if(event.request.mode==='navigate')return cache.match('./index.html');throw error}}))});`,
+const SITE_PATH=new URL('site/',self.registration.scope).pathname;
+self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope)||url.pathname.startsWith(SITE_PATH))return;event.respondWith(caches.open(CACHE).then(async cache=>{const cached=await cache.match(event.request,{ignoreVary:true})||await caches.match(event.request,{ignoreVary:true});if(cached)return cached;try{return await fetch(event.request)}catch(error){if(event.request.mode==='navigate')return cache.match('./index.html');throw error}}))});`,
 );
 console.log("Created installable offline app:", cache);
