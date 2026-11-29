@@ -17,6 +17,11 @@ Summary of everything since the first public preview. This entry becomes the 1.0
 
 ### Hosted changes since rc.11
 
+- Drag a selected cell's corner down to copy its value in one undoable step.
+- Close Details using the toolbar toggle on narrow screens as well.
+
+- Publish the [Lattice product site](https://arsxd.github.io/lattice/site/) with real Table, Source and Review previews. Refresh the user guide and public screenshots.
+
 - Give **Open JSON file…** a dedicated position on the home screen. Place the drop hint below it and explain Save or Download in the toolbar.
 - Add **Open row as table** and a compact, syntax-coloured JSON preview in Details. Account for the table-opening icon when sizing columns.
 - Select and resize multiple rows or columns together. Add sheets from the bottom tab strip and navigate overflowing document tabs with scroll buttons.

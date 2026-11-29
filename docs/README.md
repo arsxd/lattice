@@ -1,6 +1,6 @@
 # Lattice documentation
 
-[Open Lattice](https://arsxd.github.io/lattice/) · [Download rc.11 HTML](https://github.com/arsxd/lattice/releases/download/v1.0.0-rc.11/Lattice-Offline.html)
+[Product site](https://arsxd.github.io/lattice/site/) · [Open the editor](https://arsxd.github.io/lattice/) · [Download rc.11 HTML](https://github.com/arsxd/lattice/releases/download/v1.0.0-rc.11/Lattice-Offline.html)
 
 | Guide                                                | What you will find                                                                            |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -14,6 +14,6 @@
 | [Contributing](../CONTRIBUTING.md)                   | Local development, focused changes and bug reports                                            |
 | [Changelog](../CHANGELOG.md)                         | Changes by version                                                                            |
 
-The screenshots were captured from a local production build of [`fc2c3b3`](https://github.com/arsxd/lattice/commit/fc2c3b33525447d4234edd1396073f5e57314368) using the bundled fictional bookshop. The same commit is live on GitHub Pages. They show the current homepage, a sorted and filtered table, nested-value Details, Source and Review. The downloadable rc.11 release is a separate, versioned artifact.
+The screenshots were captured from a local production build of [`fc2c3b3`](https://github.com/arsxd/lattice/commit/fc2c3b33525447d4234edd1396073f5e57314368) using the bundled fictional bookshop. The product site first shipped in the later [Pages build `cb52b2c`](https://github.com/arsxd/lattice/actions/runs/46228534456). They show the current homepage, a sorted and filtered table, nested-value Details, Source and Review. The downloadable rc.11 release is a separate, versioned artifact.
 
 Start with the [illustrated walkthrough](USER-GUIDE.md#open-your-first-document), or see the [dark theme](images/table-dark.png).

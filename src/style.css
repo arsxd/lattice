@@ -355,9 +355,6 @@ button[aria-pressed="true"] {
   margin: 0;
   font-size: 13px;
 }
-.inspector-close {
-  display: none;
-}
 .inspector label {
   display: block;
   margin: 18px 0 8px;
@@ -612,9 +609,6 @@ button[aria-pressed="true"] {
     width: 290px;
     z-index: 5;
     box-shadow: -6px 0 20px #0002;
-  }
-  .inspector-close {
-    display: block;
   }
   .toolbar strong {
     font-size: 12px;

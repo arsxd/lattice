@@ -2148,7 +2148,7 @@ export default function App() {
                   isValue && c.type === "boolean" ? "json-literal" : "";
                 // Nested values get Source-style colours.
                 const PreviewText = isContainer ? JsonPreview : FindHighlight;
-                return (
+                const preview = (
                   <CellPreview
                     className={`cell-value ${showBlank ? "empty-value" : ""} ${c.container && !originalIndex ? "container-value" : ""} ${c.type === "array" && !originalIndex ? "array-value" : ""} ${c.type === "number" ? "numeric" : ""} ${scalarClass}`}
                     onOpenTable={
@@ -2200,6 +2200,29 @@ export default function App() {
                     {quotedJsonText && '"'}
                   </CellPreview>
                 );
+                if (
+                  !operationBusy &&
+                  !inline &&
+                  singleCellSelected &&
+                  activeCell?.row === rowIdx &&
+                  activeCell.column === i &&
+                  rowIdx < view.rows.length - 1 &&
+                  isValue &&
+                  !c.container &&
+                  c.writable !== false &&
+                  c.type !== "missing"
+                )
+                  return (
+                    <>
+                      {preview}
+                      <span
+                        className="cell-fill-handle"
+                        aria-hidden="true"
+                        title="Drag down to fill"
+                      />
+                    </>
+                  );
+                return preview;
               },
             })),
           ]
@@ -4411,13 +4434,6 @@ export default function App() {
                 />
                 <div className="pane-heading">
                   <h2>Details</h2>
-                  <button
-                    className="inspector-close"
-                    aria-label="Close inspector"
-                    onClick={() => setInspector(false)}
-                  >
-                    ×
-                  </button>
                 </div>
                 {view?.recordsAvailable && (
                   <div className="inspector-layout">

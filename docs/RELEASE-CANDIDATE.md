@@ -16,9 +16,11 @@ SHA-256 for the published `Lattice-Offline.html`:
 
 Manual gates M1–M7 remain pending.
 
-## Hosted build shown in the docs
+## Hosted build and documentation screenshots
 
-The screenshots show [build `fc2c3b3`](https://github.com/arsxd/lattice/commit/fc2c3b33525447d4234edd1396073f5e57314368). Its [Pages workflow](https://github.com/arsxd/lattice/actions/runs/46163921593) passed the web build and unit checks, plus browser checks on Linux, Windows and macOS. These results apply to that commit. The published rc.11 HTML and checksum above identify the downloadable candidate.
+The screenshots show [build `fc2c3b3`](https://github.com/arsxd/lattice/commit/fc2c3b33525447d4234edd1396073f5e57314368). Its [Pages workflow](https://github.com/arsxd/lattice/actions/runs/46163921593) passed the web build and unit checks, plus browser checks on Linux, Windows and macOS. Those results apply to the screenshot build.
+
+The [hosted editor](https://arsxd.github.io/lattice/) and [product site](https://arsxd.github.io/lattice/site/) first shipped together in `cb52b2c`. Its [Pages workflow](https://github.com/arsxd/lattice/actions/runs/46228534456) passed the web job and Chromium jobs on all three configured platforms. The published rc.11 HTML and checksum above identify the downloadable candidate.
 
 ## Unresolved reports
 
