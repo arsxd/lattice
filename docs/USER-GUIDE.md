@@ -20,13 +20,13 @@ Click once to select, then type to replace the value. Double-click a value or pr
 
 The value bar edits the selected value directly. Its chevron expands long values. **Open as table** opens a selected object or array in the grid. In the value bar, **Enter** applies, **Shift+Enter** inserts a line break, and **Escape** cancels.
 
-| Input or state                       | Meaning                                             |
-| ------------------------------------ | --------------------------------------------------- |
-| `0` in the value bar                 | A JSON number                                       |
-| `"0"` in the value bar               | A JSON string                                       |
-| `""` entered in a cell               | Empty text                                          |
-| A subtly shaded, blank property cell | The property is absent; it remains editable         |
-| A blank, unshaded value cell         | Inspect Details to distinguish empty text from null |
+| Input or state                           | Meaning                                             |
+| ---------------------------------------- | --------------------------------------------------- |
+| `0` in the value bar                     | A JSON number                                       |
+| `"0"` in the value bar                   | A JSON string                                       |
+| `""` entered in a cell                   | Empty text                                          |
+| A blank cell with a Property absent hint | The property is absent; it remains editable         |
+| A blank cell for an existing value       | Inspect Details to distinguish empty text from null |
 
 The grid colors boolean values and uses quotes for text that looks like a JSON number, boolean, null, or empty container, such as `"334"`, `"true"`, `"null"`, `"{}"`, or `"[]"`. Empty objects and arrays appear as `{}` and `[]`. Existing values retain their type. A consistent column type guides entry into missing/null cells; otherwise these default to text. Use **Change type…** in Details to make an explicit type change. Merely opening and finishing an untouched missing cell does not create a property.
 
@@ -78,7 +78,7 @@ Hold **Alt** (**Option** on macOS) to reveal action letters. Use these shortcuts
 
 Shortcuts follow control availability. In an open context menu, release Alt and press the underlined letter, such as **D** to duplicate a row. Use **Shift+E** for Delete in that menu.
 
-Paste validates the entire operation before applying it as one undo step. It does not grow the table. It can cross pages within the filtered/sorted table, but requires one adjacent destination and compatible writable cells. Empty pasted text stays empty text in a string cell; in non-string cells, blank paste becomes null. Fill down repeats the top selected value; it does not generate a numeric series.
+Paste validates the entire operation before applying it as one undo step. It does not grow the table. It can cross pages within the filtered/sorted table, but requires one adjacent destination and compatible writable cells. Empty pasted text stays empty text in a string cell; in non-string cells, blank paste becomes null. Fill down repeats the top selected value; it does not generate a numeric series. To fill from one cell, select it and drag its bottom-right handle down within the current page. Release to apply the fill as one undo step.
 
 Bulk operations are limited to 10,000 cells and 16,777,216 value characters. Larger ranges can be highlighted, but copying asks for a smaller range. Disjoint row/column ranges copy in table order.
 

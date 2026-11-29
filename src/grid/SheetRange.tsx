@@ -102,12 +102,18 @@ export function SheetRange({
     top: 8,
     maxHeight: 0,
   });
+  const sheetElement = useRef<HTMLDivElement>(null);
   const menuElement = useRef<HTMLDivElement>(null),
     contextTarget = useRef<HTMLElement | null>(null);
   const restoringFocus = useRef(false),
     contextOpening = useRef(false),
     dragging = useRef(false),
     clipboardBusy = useRef(false);
+  const fillDrag = useRef<{
+    pointerId: number;
+    source: SheetPoint;
+  } | null>(null);
+  const [fillEnd, setFillEnd] = useState<number | null>(null);
   const clip = useRef(""),
     ready = useRef(false),
     copyError = useRef("");
@@ -192,6 +198,10 @@ export function SheetRange({
     setMessage("");
   }, [view]);
   useEffect(() => {
+    fillDrag.current = null;
+    setFillEnd(null);
+  }, [key, view]);
+  useEffect(() => {
     let cancelled = false;
     ready.current = false;
     clip.current = "";
@@ -230,11 +240,27 @@ export function SheetRange({
       r = Number(row.getAttribute("aria-rowindex")) - 2;
     return c >= 0 && r >= 0 ? { r: r + offset, c } : null;
   }
-  async function perform(action: "paste" | "fill", text = "") {
-    if (!selection) return;
+  function fillRowAt(x: number, y: number) {
+    const target = document
+      .elementFromPoint(x, y)
+      ?.closest(".data-grid [role=row]");
+    if (!target || !sheetElement.current?.contains(target)) return null;
+    const row = Number(target.getAttribute("aria-rowindex")) - 2;
+    return row >= 0 && row < view.rows.length ? row + offset : null;
+  }
+  function cancelFill() {
+    fillDrag.current = null;
+    setFillEnd(null);
+  }
+  async function perform(
+    action: "paste" | "fill",
+    text = "",
+    selected = selection,
+  ) {
+    if (!selected) return;
     try {
-      if (action === "paste") await paste(selection, text);
-      else await fill(selection);
+      if (action === "paste") await paste(selected, text);
+      else await fill(selected);
       setMessage(
         action === "paste"
           ? "Pasted. Undo restores the entire selection."
@@ -400,8 +426,10 @@ export function SheetRange({
           `.range-sheet [role=row][aria-rowindex="${r + 2}"] [role=gridcell]:nth-child(n+${columns[0] + 2}):nth-child(-n+${columns.at(-1)! + 2})`,
         );
     }
+  const fillSource = fillDrag.current?.source;
   return (
     <div
+      ref={sheetElement}
       className="range-sheet"
       data-axis-selection={axisSelection || undefined}
       onFocusCapture={(e) => {
@@ -424,6 +452,20 @@ export function SheetRange({
       onPointerDownCapture={(e) => {
         contextOpening.current = e.button === 2;
         if (e.button !== 0) return;
+        const handle = (e.target as Element).closest(".cell-fill-handle");
+        if (handle) {
+          const source = point(handle);
+          if (!source || fillDrag.current) return;
+          e.preventDefault();
+          e.stopPropagation();
+          handle.closest<HTMLElement>('[role="gridcell"]')?.focus({
+            preventScroll: true,
+          });
+          setMenu(null);
+          e.currentTarget.setPointerCapture(e.pointerId);
+          fillDrag.current = { pointerId: e.pointerId, source };
+          return;
+        }
         if (
           (e.target as Element).closest(
             "input,textarea,[data-row-resizer],.cell-open-table",
@@ -438,12 +480,40 @@ export function SheetRange({
         if (e.shiftKey) e.preventDefault();
       }}
       onPointerMove={(e) => {
+        const drag = fillDrag.current;
+        if (drag?.pointerId === e.pointerId) {
+          const row = fillRowAt(e.clientX, e.clientY);
+          setFillEnd(row !== null && row > drag.source.r ? row : null);
+          return;
+        }
         if (dragging.current) {
           const p = point(e.target);
           if (p) choose(selectCell(selection, p, true));
         }
       }}
+      onPointerUp={(e) => {
+        const drag = fillDrag.current;
+        if (drag?.pointerId !== e.pointerId) return;
+        const row = fillRowAt(e.clientX, e.clientY);
+        cancelFill();
+        if (row === null || row <= drag.source.r) return;
+        const range = selectCell(
+          selectCell(null, drag.source),
+          { r: row, c: drag.source.c },
+          true,
+        );
+        void perform("fill", "", range);
+      }}
+      onLostPointerCapture={(e) => {
+        if (fillDrag.current?.pointerId === e.pointerId) cancelFill();
+      }}
       onKeyDownCapture={(e) => {
+        if (e.key === "Escape" && fillDrag.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelFill();
+          return;
+        }
         if ((e.target as Element).closest("input,textarea,[data-row-resizer]"))
           return;
         const active = selection?.anchor ?? point(e.target);
@@ -573,6 +643,18 @@ export function SheetRange({
                 ? "{background-color:var(--selection);--range-divider:color-mix(in srgb,var(--rdg-border-color),var(--accent) 25%);}"
                 : "{background-color:var(--selection);}")}
           {edgeRules.join("")}
+        </style>
+      )}
+      {fillSource && fillEnd !== null && (
+        <style>
+          {`${Array.from(
+            { length: fillEnd - fillSource.r },
+            (_, i) =>
+              `${rowAt(fillSource.r + i + 1)} ${columnCell(fillSource.c)}`,
+          ).join(
+            ",",
+          )}{background-color:var(--selection);box-shadow:inset 1px 0 var(--accent),inset -1px 0 var(--accent);}
+          ${rowAt(fillEnd)} ${columnCell(fillSource.c)}{border-block-end-color:var(--accent);}`}
         </style>
       )}
       {message && (
