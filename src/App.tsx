@@ -2047,6 +2047,12 @@ export default function App() {
                         const input = e.currentTarget;
                         const end = input.value.length;
                         input.setSelectionRange(end, end);
+                        // Keep the insertion point in view when a long value
+                        // enters edit mode, matching spreadsheet behaviour.
+                        requestAnimationFrame(() => {
+                          input.scrollLeft = input.scrollWidth;
+                          input.scrollTop = input.scrollHeight;
+                        });
                       }}
                       onBlur={(event) => {
                         if (event.relatedTarget?.id === "discard-inline-edit")
