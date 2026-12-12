@@ -862,8 +862,9 @@ test("scoped Source applies only its table and survives document switching", asy
   const original =
     '{"group":{"items":[{"value":1}],"keep":"outside-table"},"sibling":{"precise":9007199254740993,"label":"untouched"}}';
   await open(page, original, "scoped.json");
-  await page.getByRole("gridcell", { name: "group", exact: true }).dblclick();
-  await page.getByRole("gridcell", { name: "items", exact: true }).dblclick();
+  const grid = page.getByRole("grid", { name: "JSON data table" });
+  await grid.getByText("group", { exact: true }).dblclick();
+  await grid.getByText("items", { exact: true }).dblclick();
   await page.getByRole("button", { name: "Source", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "JSON source draft" });
   await expect(editor).toHaveText('[{"value":1}]');
