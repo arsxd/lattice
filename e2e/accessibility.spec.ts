@@ -102,6 +102,7 @@ test("saved Review source is keyboard-focusable, scrollable and read-only", asyn
   await page
     .getByRole("button", { name: "Review changes", exact: true })
     .click();
+  await page.getByRole("switch", { name: "Ignore formatting" }).click();
   const show = page.getByRole("button", {
     name: "Show unchanged lines",
     exact: true,

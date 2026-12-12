@@ -65,6 +65,7 @@ export function SheetRange({
   copy,
   paste,
   fill,
+  deleteRows,
   apply,
   onAddRow,
   onAddColumn,
@@ -83,6 +84,7 @@ export function SheetRange({
   copy: (selection: SheetSelection) => Promise<string>;
   paste: (selection: SheetSelection, text: string) => Promise<void>;
   fill: (selection: SheetSelection) => Promise<void>;
+  deleteRows: (selection: SheetSelection) => Promise<void>;
   apply: (ops: AtomicMutation[]) => Promise<void>;
   onAddRow?: () => void;
   onAddColumn?: () => void;
@@ -117,14 +119,11 @@ export function SheetRange({
   const clip = useRef(""),
     ready = useRef(false),
     copyError = useRef("");
-  const shortcut = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";
+  const isMac = navigator.userAgent.includes("Mac");
+  const shortcut = isMac ? "⌘" : "Ctrl+";
   const offset = view.page * 500;
   const key = JSON.stringify(selection);
   function choose(next: SheetSelection | null) {
-    ready.current = false;
-    clip.current = "";
-    copyError.current = "";
-    setMessage("");
     onSelectionChange(next);
   }
   function closeMenu(restore = false) {
@@ -201,7 +200,7 @@ export function SheetRange({
     fillDrag.current = null;
     setFillEnd(null);
   }, [key, view]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
     ready.current = false;
     clip.current = "";
@@ -270,21 +269,53 @@ export function SheetRange({
       setMessage(error instanceof Error ? error.message : String(error));
     }
   }
-  async function clipboardAction(action: "copy" | "paste") {
+  async function clipboardAction(action: "copy" | "paste", fromMenu = true) {
     if (!selection || clipboardBusy.current) return;
     clipboardBusy.current = true;
-    closeMenu(true);
+    if (fromMenu) closeMenu(true);
     try {
       if (action === "copy") {
-        const text = ready.current ? clip.current : await copy(selection);
-        try {
-          await navigator.clipboard.writeText(text);
-          setMessage("");
-        } catch {
-          setMessage(
-            `Clipboard access is unavailable. Use ${shortcut}C instead.`,
-          );
+        const clipboard = navigator.clipboard;
+        if (!ready.current && copyError.current)
+          throw new Error(copyError.current);
+        if (
+          ready.current ||
+          typeof clipboard?.write !== "function" ||
+          typeof ClipboardItem !== "function"
+        ) {
+          const text = ready.current ? clip.current : await copy(selection);
+          try {
+            await clipboard.writeText(text);
+          } catch {
+            setMessage(
+              `Clipboard access is unavailable. Use ${shortcut}C instead.`,
+            );
+            return;
+          }
+        } else {
+          // Start the clipboard write in the user gesture, even when the
+          // worker is still preparing the selection.
+          let preparationError = "";
+          const data = copy(selection)
+            .then((text) => new Blob([text], { type: "text/plain" }))
+            .catch((error) => {
+              preparationError =
+                error instanceof Error ? error.message : String(error);
+              throw error;
+            });
+          // Some browsers reject the write before consuming its data promise.
+          void data.catch(() => {});
+          try {
+            await clipboard.write([new ClipboardItem({ "text/plain": data })]);
+          } catch {
+            setMessage(
+              preparationError ||
+                `Clipboard access is unavailable. Use ${shortcut}C once the selection is ready.`,
+            );
+            return;
+          }
         }
+        setMessage("");
       } else {
         let text: string;
         try {
@@ -351,7 +382,22 @@ export function SheetRange({
       setMessage(String(e));
     }
   }
+  async function removeSelectedRows(selected: SheetSelection) {
+    closeMenu();
+    try {
+      await deleteRows(selected);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  }
   const rowMenu = menu !== null && menu.r >= 0 && menu.c < 0;
+  const menuRows =
+    menu &&
+    menu.r >= 0 &&
+    axisSelected(selection, "rows", offset + menu.r)
+      ? selection
+      : null;
+  const menuRowCount = selectedCellCount(menuRows, view.matched, 1);
   const columnMenu = menu !== null && menu.r < 0 && menu.c >= 0;
   const menuTablePath = menu
     ? nestedTablePath(
@@ -514,8 +560,39 @@ export function SheetRange({
           cancelFill();
           return;
         }
-        if ((e.target as Element).closest("input,textarea,[data-row-resizer]"))
+        if (
+          (e.target as Element).closest(
+            "input,textarea,[contenteditable],[data-row-resizer]",
+          )
+        )
           return;
+        if (
+          selection &&
+          isMac &&
+          e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          !e.shiftKey &&
+          e.key.toLowerCase() === "c"
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) void clipboardAction("copy", false);
+          return;
+        }
+        if (
+          selection?.mode === "rows" &&
+          e.key === "Delete" &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          !e.shiftKey
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) void removeSelectedRows(selection);
+          return;
+        }
         const active = selection?.anchor ?? point(e.target);
         if (!active) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
@@ -567,11 +644,20 @@ export function SheetRange({
         }
       }}
       onCopyCapture={(e) => {
-        if ((e.target as Element).closest("input,textarea,[data-row-resizer]"))
+        if (
+          (e.target as Element).closest(
+            "input,textarea,[contenteditable],[data-row-resizer]",
+          )
+        )
           return;
         if (!selection) return;
         e.preventDefault();
         if (ready.current) e.clipboardData.setData("text/plain", clip.current);
+        else if (
+          typeof navigator.clipboard?.write === "function" &&
+          typeof ClipboardItem === "function"
+        )
+          void clipboardAction("copy", false);
         else
           setMessage(
             copyError.current ||
@@ -691,13 +777,13 @@ export function SheetRange({
             ) {
               const letter = mnemonicLetter(e);
               if (letter) {
+                const shift = e.shiftKey
+                  ? "[data-requires-shift]"
+                  : ":not([data-requires-shift])";
                 const item = e.currentTarget.querySelector<HTMLButtonElement>(
-                  `button[data-mnemonic="${letter}"]:not(:disabled)`,
+                  `button[data-mnemonic="${letter}"]${shift}:not(:disabled)`,
                 );
-                if (
-                  item &&
-                  e.shiftKey === item.hasAttribute("data-requires-shift")
-                ) {
+                if (item) {
                   e.preventDefault();
                   e.stopPropagation();
                   if (!e.repeat) item.click();
@@ -842,17 +928,13 @@ export function SheetRange({
                 }}
               />
             )}
-          {rowMenu && (
+          {menuRows && menuRowCount > 0 && (
             <MenuItem
-              label="Delete row"
-              mnemonic="E"
+              label={menuRowCount === 1 ? "Delete row" : `Delete ${menuRowCount} rows`}
+              mnemonic="D"
               requiresShift
-              onClick={() => {
-                void apply([
-                  { action: "remove", path: view.rows[menu.r].path },
-                ]).catch((e) => setMessage(String(e)));
-                setMenu(null);
-              }}
+              shortcuts="Delete"
+              onClick={() => void removeSelectedRows(menuRows)}
             />
           )}
           {rowMenu && view.kind === "object" && (
@@ -888,7 +970,7 @@ export function SheetRange({
               />
               <MenuItem
                 label="Delete column"
-                mnemonic="E"
+                mnemonic="D"
                 requiresShift
                 onClick={() => void columnAction(false)}
               />

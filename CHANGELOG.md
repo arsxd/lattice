@@ -17,6 +17,12 @@ Summary of everything since the first public preview. This entry becomes the 1.0
 
 ### Hosted changes since rc.11
 
+- Add Source folding, Find and Replace, and more precise syntax diagnostics. Keep each sheet's sort and filters when switching views.
+- Compare JSON in Review with formatting ignored by default. Switch to exact text to edit or restore changes.
+- Review file changes before reloading. Preview a suggested merge for separate edits or resolve overlapping changes in an editable comparison.
+- Delete selected rows in one undoable action. Improve row insertion, keyboard copy, and wrapping around nested values.
+
+- When editing a long cell, the inline editor scrolls to the caret at the end of the value.
 - Drag a selected cell's corner down to copy its value in one undoable step.
 - Close Details using the toolbar toggle on narrow screens as well.
 

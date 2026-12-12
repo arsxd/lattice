@@ -39,7 +39,7 @@ export function sourceIssues(
       to:
         issue.message === "UnexpectedEndOfString"
           ? line.to
-          : Math.min(line.to, from + 1),
+          : Math.min(line.to, from + Math.max(1, issue.length ?? 1)),
       message: `${jsonDiagnosticTitle(issue.message)} Line ${issue.line}, column ${issue.column}.`,
     };
   });

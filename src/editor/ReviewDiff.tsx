@@ -1,6 +1,8 @@
 import { editorTheme } from "./editorTheme";
 import { compareReviewText } from "./reviewComparison";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import ReviewFormatWorker from "./reviewFormat.worker?worker&inline";
+import type { PreparedReview } from "./reviewFormat";
 import { MergeView, uncollapseUnchanged } from "@codemirror/merge";
 import {
   Compartment,
@@ -58,7 +60,141 @@ const restoreScopeDecorations = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-export default function ReviewDiff({
+type ReviewProps = {
+  dark: boolean;
+  readOnly?: boolean;
+  beforeLabel?: string;
+  afterLabel?: string;
+  applyUnchangedDraft?: boolean;
+  before: string;
+  after: string;
+  initialDraft?: string;
+  onChange?: (draft: string) => void;
+  onApply?: (draft: string) => Promise<void>;
+  busy?: boolean;
+};
+
+export default function ReviewDiff(props: ReviewProps) {
+  const { before, after } = props;
+  const [draft, setDraft] = useState(props.initialDraft ?? after);
+  const [mode, setMode] = useState<"pending" | "json" | "text">(
+    props.applyUnchangedDraft || (props.initialDraft ?? after) !== after
+      ? "text"
+      : "pending",
+  );
+  const exactSwitch = useRef<HTMLButtonElement>(null);
+  const previewSwitch = useRef<HTMLButtonElement>(null);
+  const focusSwitch = useRef(false);
+  const [textOpened, setTextOpened] = useState(false);
+  const [prepared, setPrepared] = useState<{
+    before: string;
+    draft: string;
+    result: PreparedReview | null;
+  } | null>(null);
+  const lastAfter = useRef(after);
+  useEffect(() => {
+    if (lastAfter.current === after) return;
+    lastAfter.current = after;
+    setDraft(after);
+  }, [after]);
+  useEffect(() => {
+    let worker: Worker | undefined;
+    let active = true;
+    const finish = (result: PreparedReview | null) => {
+      worker?.terminate();
+      if (!active) return;
+      setPrepared({ before, draft, result });
+      setMode((current) =>
+        current === "pending" ? (result ? "json" : "text") : current,
+      );
+    };
+    const timer = window.setTimeout(() => {
+      if (before === draft) {
+        finish(null);
+        return;
+      }
+      worker = new ReviewFormatWorker();
+      worker.onmessage = ({ data }: MessageEvent<PreparedReview | null>) =>
+        finish(data);
+      worker.onerror = () => finish(null);
+      worker.postMessage({ before, after: draft });
+    }, 120);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      worker?.terminate();
+    };
+  }, [before, draft]);
+  const current = prepared?.before === before && prepared.draft === draft;
+  const preview = current ? prepared.result : null;
+  const exactText = mode === "text" || (mode === "json" && current && !preview);
+  useEffect(() => {
+    if (!focusSwitch.current) return;
+    const control = exactText ? exactSwitch.current : previewSwitch.current;
+    control?.focus();
+    focusSwitch.current = false;
+  }, [exactText]);
+  const formatSwitch = (checked: boolean) => (
+    <button
+      ref={checked ? previewSwitch : exactSwitch}
+      type="button"
+      className="diff-format-switch"
+      role="switch"
+      aria-checked={checked}
+      disabled={!preview}
+      title={
+        !preview
+          ? "Available when both versions can be compared as JSON"
+          : checked && !props.readOnly
+            ? "Turn off to edit exact text or restore changes"
+            : "Compare JSON values while ignoring whitespace outside strings"
+      }
+      onClick={() => {
+        focusSwitch.current = true;
+        setTextOpened(true);
+        setMode(checked ? "text" : "json");
+      }}
+    >
+      Ignore formatting
+    </button>
+  );
+  return (
+    <>
+      {(mode === "pending" || (mode === "json" && !current)) && (
+        <p className="diff-preparing" role="status">
+          Preparing comparison…
+        </p>
+      )}
+      {(textOpened || exactText) && (
+        <ComparisonView
+          {...props}
+          hidden={!exactText}
+          initialDraft={draft}
+          onChange={(next) => {
+            setTextOpened(true);
+            setDraft(next);
+            props.onChange?.(next);
+          }}
+          controls={formatSwitch(false)}
+        />
+      )}
+      {mode === "json" && preview && (
+        <ComparisonView
+          before={preview.before}
+          after={preview.after}
+          dark={props.dark}
+          beforeLabel={props.beforeLabel}
+          afterLabel={props.afterLabel}
+          preview
+          formattingOnly={before !== draft && preview.before === preview.after}
+          controls={formatSwitch(true)}
+        />
+      )}
+    </>
+  );
+}
+
+function ComparisonView({
   before,
   after,
   initialDraft,
@@ -66,14 +202,19 @@ export default function ReviewDiff({
   onApply,
   busy = false,
   dark,
-}: {
-  dark: boolean;
-  before: string;
-  after: string;
-  initialDraft?: string;
-  onChange?: (draft: string) => void;
-  onApply?: (draft: string) => Promise<void>;
-  busy?: boolean;
+  hidden,
+  readOnly = false,
+  beforeLabel = "Saved / opened",
+  afterLabel,
+  applyUnchangedDraft = false,
+  preview = false,
+  formattingOnly = false,
+  controls,
+}: ReviewProps & {
+  hidden?: boolean;
+  preview?: boolean;
+  formattingOnly?: boolean;
+  controls?: ReactNode;
 }) {
   const parent = useRef<HTMLDivElement>(null),
     merge = useRef<MergeView | null>(null);
@@ -198,7 +339,11 @@ export default function ReviewDiff({
               sourceLineSeparator(initialText.current),
             ),
           ),
-          editable.current.of([]),
+          editable.current.of(
+            preview || readOnly
+              ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
+              : [],
+          ),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of((update) => {
@@ -215,12 +360,21 @@ export default function ReviewDiff({
             }
           }),
           EditorView.contentAttributes.of({
-            "aria-label": "Current JSON draft",
+            "aria-label": preview || readOnly
+              ? "Current JSON changes"
+              : "Current JSON draft",
+            ...(preview || readOnly
+              ? {
+                  role: "textbox",
+                  "aria-readonly": "true",
+                  "aria-multiline": "true",
+                }
+              : {}),
             tabindex: "0",
           }),
         ],
       },
-      revertControls: "a-to-b",
+      revertControls: preview || readOnly ? undefined : "a-to-b",
       renderRevertControl: () => {
         const button = document.createElement("button");
         button.type = "button";
@@ -332,6 +486,7 @@ export default function ReviewDiff({
     }
   }, [after]);
   useEffect(() => {
+    if (preview || readOnly) return;
     setValidation(null);
     const timer = setTimeout(() => {
       const worker = new ValidationWorker();
@@ -353,11 +508,11 @@ export default function ReviewDiff({
       clearTimeout(timer);
       validator.current?.terminate();
     };
-  }, [draft]);
+  }, [draft, preview, readOnly]);
   useEffect(() => {
     const view = merge.current;
     if (!view) return;
-    const locked = busy || applying;
+    const locked = preview || readOnly || busy || applying;
     view.b.dispatch({
       effects: editable.current.reconfigure([
         EditorState.readOnly.of(locked),
@@ -367,7 +522,7 @@ export default function ReviewDiff({
     view.reconfigure({
       revertControls: locked || comparisonLimited ? undefined : "a-to-b",
     });
-  }, [busy, applying, comparisonLimited]);
+  }, [busy, applying, comparisonLimited, preview, readOnly]);
   useEffect(() => {
     if (comparisonLimited)
       merge.current?.reconfigure({
@@ -402,7 +557,7 @@ export default function ReviewDiff({
     });
   }
   return (
-    <section className="diff-review">
+    <section className="diff-review" hidden={hidden}>
       <div className="diff-tools">
         <span>
           {comparisonLimited
@@ -411,7 +566,9 @@ export default function ReviewDiff({
               ? active >= 0
                 ? `Change ${active + 1} of ${count}`
                 : `${count} changed region${count === 1 ? "" : "s"}`
-              : "No changes"}
+              : formattingOnly
+                ? "Formatting changes only"
+                : "No changes"}
         </span>
         <button
           disabled={comparisonLimited}
@@ -429,8 +586,9 @@ export default function ReviewDiff({
             ? "Show unchanged lines"
             : "Hide unchanged lines"}
         </button>
+        {controls}
         <div className="spacer" />
-        {draft !== after && (
+        {(draft !== after || applyUnchangedDraft) && (
           <>
             <button
               title={
@@ -438,12 +596,10 @@ export default function ReviewDiff({
                   ? "Checking the draft; invalid JSON cannot be applied."
                   : "Apply draft as one undoable document change"
               }
-              disabled={
-                !valid || draft === after || busy || applying || !onApply
-              }
+              disabled={!valid || busy || applying || !onApply}
               onClick={() => void apply()}
             >
-              Apply changes
+              {applyUnchangedDraft ? "Apply merge" : "Apply changes"}
             </button>
             <button
               disabled={draft === after || busy || applying}
@@ -481,8 +637,15 @@ export default function ReviewDiff({
       {error && <p role="alert">{error}</p>}
 
       <div className="diff-headings">
-        <strong>Saved / opened</strong>
-        <strong>Current draft</strong>
+        <strong>{beforeLabel}</strong>
+        <div className="diff-heading">
+          <strong>{afterLabel ?? (preview ? "Current" : "Current draft")}</strong>
+          {preview && (
+            <span className="diff-heading-note">
+              <span aria-hidden="true">· </span>formatting ignored
+            </span>
+          )}
+        </div>
       </div>
       <div className="diff-host" ref={parent} />
       {validation?.text === draft && validation.diagnostics.length > 0 && (

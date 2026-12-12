@@ -53,3 +53,48 @@ it("uses an insertion marker rather than underlining a line break", () => {
   expect(result[0].from).toBe(state.doc.line(1).to);
   expect(result[0].to).toBe(result[0].from);
 });
+
+
+it.each([
+  ['{"a": 1,}', [7]],
+  ['[1,\r\n  ]', [2]],
+  ['[{"a": 1,},]', [8, 10]],
+  ['["a,b",]', [6]],
+])("points trailing-comma diagnostics at the comma in %s", (text, offsets) => {
+  const diagnostics = validateDiffDraft(text);
+  expect(diagnostics.map(({ message }) => message)).toEqual(
+    offsets.map(() => "TrailingComma"),
+  );
+  expect(diagnostics.map(({ offset }) => offset)).toEqual(offsets);
+  const state = EditorState.create({ doc: text });
+  const markers = sourceIssues(state, diagnostics);
+  expect(markers.map(({ from, to }) => state.sliceDoc(from, to))).toEqual(
+    offsets.map(() => ","),
+  );
+  expect(markers.every(({ message }) => message.includes("Remove the trailing comma"))).toBe(true);
+});
+
+it.each(['[,]', '[1,,]', '{"a",}', '{"a":,}', '[1,}', '{"a":}'])(
+  "keeps the other syntax error in %s",
+  (text) => {
+    const diagnostics = validateDiffDraft(text);
+    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(diagnostics.some(({ message }) => message === "TrailingComma")).toBe(false);
+  },
+);
+
+
+it.each([
+  ['{"a":"bad\\q"}', "\\q", "Invalid escape sequence"],
+  ['{"a":"bad\\u123Z"}', "\\u123", "four hexadecimal digits"],
+  ['{"a":"bad\tword"}', "\t", "Escape this control character"],
+  ['{"a":1e}', "1e", "This number is incomplete"],
+  ['{"a":True}', "True", "Unexpected token"],
+  ['[1 /* comment */]', "/* comment */", "Comments are not allowed"],
+])("explains the invalid token in %s", (text, token, description) => {
+  const state = EditorState.create({ doc: text });
+  const [issue] = sourceIssues(state, validateDiffDraft(text));
+  expect(issue.message).toContain(description);
+  expect(state.sliceDoc(issue.from, issue.to)).toBe(token);
+  expect(issue.from).toBe(text.indexOf(token));
+});

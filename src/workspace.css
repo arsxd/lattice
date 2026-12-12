@@ -638,10 +638,6 @@
   font-weight: 550;
 }
 
-/* Source text selection must not sit behind an opaque active-line fill. */
-.source-editor .cm-activeLine {
-  background: transparent !important;
-}
 .source-editor .cm-activeLineGutter {
   background: var(--selection);
   color: var(--text);
@@ -781,6 +777,12 @@
   font-size: 12px;
   height: 28px;
 }
+.location .source-format-actions .source-find-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+}
 .table-state-control {
   display: inline-flex;
   align-items: center;
@@ -897,38 +899,15 @@
 }
 
 .source-editor .source-cell-location {
-  text-decoration: underline dotted var(--accent);
-  text-underline-offset: 3px;
+  --source-location-fill: color-mix(in srgb, var(--accent) 13%, transparent);
+  background: var(--source-location-fill);
+  border-radius: 2px;
+  box-decoration-break: clone;
 }
-.source-editor .source-location-gutter {
-  width: 9px;
-}
-.source-cell-marker {
-  display: block;
-  width: 5px;
-  height: 100%;
-  min-height: 1.4em;
-  margin: 0 2px;
-  background: var(--accent);
-}
-
-/* Brief arrival cue spans the line, distinct from a text selection. */
-.source-editor .source-cell-arrival {
-  animation: source-cell-arrival 2.4s ease-out forwards;
-}
-@keyframes source-cell-arrival {
-  0%,
-  55% {
-    background-color: color-mix(in srgb, var(--accent) 14%, transparent);
-  }
-  100% {
-    background-color: transparent;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .source-editor .source-cell-arrival {
-    animation-timing-function: step-end;
-  }
+.location .source-fold-all {
+  margin-inline-start: 8px;
+  height: 28px;
+  font-size: 12px;
 }
 
 .location .source-cell-locator {
@@ -937,6 +916,28 @@
   margin-right: 8px;
   color: var(--accent);
 }
+.source-editor-menu {
+  position: fixed;
+  z-index: 110;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow: 0 4px 12px #0002;
+}
+
+.source-editor-menu button {
+  text-align: left;
+  font-size: 12px;
+  border-color: transparent;
+}
+
+.source-editor-menu button[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 .source-format-actions button[aria-pressed="true"] {
   background: var(--selection);
   color: var(--accent);
@@ -1451,15 +1452,67 @@ summary[aria-disabled="true"] {
   font-weight: 550;
   color: var(--muted);
 }
-.source-editor .cm-panel.cm-search {
-  padding: 6px 10px;
-}
-.source-editor .cm-search :is(.cm-textfield, .cm-button) {
+.source-editor .cm-panels-top:has(.source-find-panel) {
+  border-bottom: 0;
   background: var(--surface);
-  color: var(--text);
+}
+.source-find-panel {
+  --source-find-field-width: clamp(124px, 24vw, 190px);
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  width: min(530px, calc(100% - 16px));
+  margin: 6px 8px 2px auto;
+  padding: 5px;
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
-  font: inherit;
+  background: var(--surface);
+}
+.source-find-panel .find-bar {
+  width: 100%;
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.source-find-panel .find-bar input {
+  width: var(--source-find-field-width);
+}
+.source-find-panel .find-bar input:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+.source-find-panel .find-field input {
+  padding-inline-end: 26px;
+}
+.source-find-panel .source-replace-row {
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.source-find-panel [hidden],
+.source-find-panel .find-count:empty {
+  display: none;
+}
+.source-find-panel .find-count {
+  width: auto;
+  white-space: nowrap;
+}
+.source-find-panel .source-find-close {
+  margin-inline-start: auto;
+}
+.source-find-panel button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.source-find-arrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.source-find-arrow.previous::before {
+  transform: translateY(2px) rotate(225deg);
 }
 .source-editor .cm-searchMatch {
   background: var(--find-highlight, #ffd76a);
@@ -1525,4 +1578,148 @@ summary[aria-disabled="true"] {
     inset var(--range-left, 0px) 0 var(--accent),
     inset calc(-1 * var(--range-right, 0px)) 0 var(--accent),
     inset 0 var(--range-top, 0px) var(--accent);
+}
+
+.source-editor .source-fold-track {
+  width: 16px;
+  background: var(--surface);
+}
+
+.source-editor .cm-lineNumbers {
+  min-width: 35px;
+  border-right: 1px solid var(--line);
+}
+
+.source-editor .cm-lineNumbers .cm-gutterElement {
+  padding-right: 8px;
+}
+
+.source-editor .cm-lineNumbers .cm-activeLineGutter {
+  background: var(--chrome);
+  color: var(--muted);
+}
+
+.source-editor .cm-line {
+  padding-inline-start: 2px;
+}
+
+.source-editor .cm-gutters.cm-gutters-before {
+  border-right-width: 0;
+}
+
+.source-editor .source-fold-track .cm-activeLineGutter {
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+
+.source-editor .cm-content .cm-matchingBracket {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.source-fold-track .cm-gutterElement {
+  position: relative;
+}
+
+.source-fold-track .fold-guide {
+  --fold-guide-color: color-mix(in srgb, var(--muted) 38%, var(--surface));
+  position: absolute;
+  inset: 0;
+}
+
+.source-fold-track .fold-rail {
+  position: absolute;
+  inset-block: 0;
+  left: 7.5px;
+  width: 1px;
+  background: var(--fold-guide-color);
+}
+
+.source-fold-track .fold-rail.active { background: var(--accent); }
+.source-fold-track .fold-rail.starts { top: 50%; }
+.source-fold-track .fold-rail.ends { bottom: 50%; }
+
+.source-fold-track .exit::after,
+.source-fold-track .active-exit::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 7.5px;
+  width: 6px;
+  border-top: 1px solid var(--fold-guide-color);
+}
+
+.source-fold-track .active-exit::after { border-color: var(--accent); }
+
+.source-fold-track .fold-box {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  background: var(--surface);
+  color: var(--fold-guide-color);
+  font: 10px/1 monospace;
+  cursor: pointer;
+}
+
+.source-fold-track .fold-box.active,
+.source-fold-track .fold-box:hover { color: var(--accent); }
+
+.reload-review-dialog {
+  width: min(1100px, calc(100vw - 32px));
+  max-width: none;
+  height: min(760px, calc(100dvh - 32px));
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 12px 40px #0003;
+}
+
+.reload-review-dialog::backdrop {
+  background: #0006;
+}
+
+.reload-review-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.reload-review-content > header,
+.reload-review-content > footer {
+  padding: 12px 16px;
+}
+
+.reload-review-content > header {
+  border-bottom: 1px solid var(--line);
+}
+
+.reload-review-content h2,
+.reload-review-content p {
+  margin: 0;
+}
+
+.reload-review-content header p {
+  margin-top: 6px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.reload-review-content > footer {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.reload-review-content .diff-tools {
+  flex-wrap: wrap;
 }

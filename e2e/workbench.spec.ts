@@ -177,6 +177,43 @@ test("typing into a selected cell preserves character order", async ({
   await expect(cell(page, 0, 1)).toHaveText("ab");
 });
 
+test("Review ignores formatting changes and keeps exact text available", async ({ page }) => {
+  await open(page, '{\n  "id": 9007199254740993,\n  "name": "Alpha"\n}');
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON source draft" });
+  await editor.fill('{"id":9007199254740993,"name":"Alpha"}');
+  await page.getByRole("button", { name: "Apply source", exact: true }).click();
+  const review = page.getByRole("button", { name: "Review changes", exact: true });
+  await review.click();
+  const formatting = page.getByRole("switch", { name: "Ignore formatting" });
+  await expect(formatting).toBeChecked();
+  await expect(page.locator(".diff-tools:visible")).toContainText("Formatting changes only");
+  await expect(page.locator(".cm-changedLine:visible")).toHaveCount(0);
+  await formatting.click();
+  await expect(page.getByRole("textbox", { name: "Current JSON draft" })).toHaveText(
+    '{"id":9007199254740993,"name":"Alpha"}',
+  );
+  await page.getByRole("button", { name: "Close review", exact: true }).click();
+  await editor.fill('{"id":9007199254740993,"name":"Beta"}');
+  await page.getByRole("button", { name: "Apply source", exact: true }).click();
+  await review.click();
+  await expect(page.locator(".diff-tools:visible")).toContainText("1 changed region");
+  const changed = page.locator(".cm-merge-b .cm-changedLine:visible");
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toContainText('"Beta"');
+  await formatting.click();
+  await expect(page.getByRole("textbox", { name: "Current JSON draft" })).toHaveText(
+    '{"id":9007199254740993,"name":"Beta"}',
+  );
+  await expect(formatting).not.toBeChecked();
+  await formatting.click();
+  await expect(formatting).toBeChecked();
+  await expect(formatting).toBeFocused();
+  await expect(page.locator(".diff-tools:visible")).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Current JSON draft" })).toHaveCount(0);
+  await expect(changed).toContainText('"Beta"');
+});
+
 test("review blocks invalid drafts and selectively restores a changed region", async ({
   page,
 }) => {
@@ -191,6 +228,7 @@ test("review blocks invalid drafts and selectively restores a changed region", a
   await page
     .getByRole("button", { name: "Review changes", exact: true })
     .click();
+  await page.getByRole("switch", { name: "Ignore formatting" }).click();
   const draft = page.getByRole("textbox", { name: "Current JSON draft" });
   await draft.fill("{");
   await expect(
@@ -362,6 +400,7 @@ test("keeps a review draft through document switches and prevents silent Source 
   await page
     .getByRole("button", { name: "Review changes", exact: true })
     .click();
+  await page.getByRole("switch", { name: "Ignore formatting" }).click();
   await page
     .getByRole("textbox", { name: "Current JSON draft" })
     .fill('{"retained":');
@@ -494,6 +533,7 @@ test("reload retains selected property page and scroll after external column reo
     );
   });
   await page.getByRole("button", { name: "Reload file", exact: true }).click();
+  await page.getByRole("button", { name: "Reload from disk", exact: true }).click();
   await expect(page.locator(".pagination")).toContainText("Page 2 / 2");
   await expect(
     page.getByRole("textbox", { name: "Selected cell value" }),
@@ -589,6 +629,7 @@ test("review keeps unchanged lines neutral for distant JSON edits and uses one t
   await page
     .getByRole("button", { name: "Review changes", exact: true })
     .click();
+  await page.getByRole("switch", { name: "Ignore formatting" }).click();
   await expect(page.locator(".diff-tools")).toContainText("6 changed regions");
   await expect(page.locator(".diff-tools")).toHaveCount(1);
   await expect(
@@ -780,6 +821,41 @@ test("freeze menu offers selected-header actions with prefix semantics", async (
   await expect(page.locator(".freeze-menu summary")).toHaveText("Frozen panes");
 });
 
+test("each sheet keeps its sort and filter across sheet and document switches", async ({ page }) => {
+  await open(page, JSON.stringify({
+    books: [{ name: "Beta" }, { name: "Alpha" }, { name: "Gamma" }],
+    orders: [{ name: "Delta" }, { name: "Charlie" }],
+  }), "first.json");
+  const sheets = page.getByRole("navigation", { name: "Document sheets" });
+  const books = sheets.getByRole("button", { name: "books", exact: true });
+  const orders = sheets.getByRole("button", { name: "orders", exact: true });
+  const column = page.getByRole("button", { name: "Sort and filter name", exact: true });
+  await books.click();
+  await column.click();
+  await page.getByRole("button", { name: "Sort ascending ↑" }).click();
+  await column.click();
+  await page.getByRole("textbox", { name: "Search filter values" }).fill("Gamma");
+  await page.getByRole("button", { name: "Deselect shown", exact: true }).click();
+  await page.getByRole("button", { name: "Apply filter", exact: true }).click();
+  await expect(cell(page, 0, 1)).toHaveText("Alpha");
+  await expect(cell(page, 2, 1)).toHaveCount(0);
+  await orders.click();
+  await expect(cell(page, 0, 1)).toHaveText("Delta");
+  await expect(page.getByRole("button", { name: "Clear sort" })).toHaveCount(0);
+  await open(page, '[{"name":"Other file"}]', "second.json");
+  await expect(page.getByRole("button", { name: "Clear sort" })).toHaveCount(0);
+  await page.getByRole("tab", { name: /^first.json/ }).click();
+  await books.click();
+  await expect(cell(page, 0, 1)).toHaveText("Alpha");
+  await expect(cell(page, 1, 1)).toHaveText("Beta");
+  await expect(cell(page, 2, 1)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Clear sort" })).toBeVisible();
+  await page.getByRole("tab", { name: /^second.json/ }).click();
+  await page.getByRole("tab", { name: /^first.json/ }).click();
+  await expect(cell(page, 0, 1)).toHaveText("Alpha");
+  await expect(cell(page, 2, 1)).toHaveCount(0);
+});
+
 test("scoped Source applies only its table and survives document switching", async ({
   page,
 }) => {
@@ -792,7 +868,7 @@ test("scoped Source applies only its table and survives document switching", asy
   const editor = page.getByRole("textbox", { name: "JSON source draft" });
   await expect(editor).toHaveText('[{"value":1}]');
   await expect(
-    page.getByRole("button", { name: "Current sheet", exact: true }),
+    page.getByRole("button", { name: "This table", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await editor.fill('[{"value":2,"note":"new"}]');
   await open(page, '{"other":true}', "other.json");
@@ -823,6 +899,7 @@ test("Review toggles back to its previous view and confirms discarding a dirty d
   await page
     .getByRole("button", { name: "Review changes", exact: true })
     .click();
+  await page.getByRole("switch", { name: "Ignore formatting" }).click();
   const draft = page.getByRole("textbox", { name: "Current JSON draft" });
   await draft.fill('[{"name":"Draft"}]');
   await page.getByRole("button", { name: "Close review", exact: true }).click();
@@ -1038,6 +1115,7 @@ test("minimum-width toolbar retains all controls and confirmation traps focus", 
   await page
     .getByRole("button", { name: "Review changes", exact: true })
     .click();
+  await page.getByRole("switch", { name: "Ignore formatting" }).click();
   await page
     .getByRole("textbox", { name: "Current JSON draft" })
     .fill('[{"name":"Changed"}]');

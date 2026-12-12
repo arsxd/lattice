@@ -477,9 +477,6 @@ button[aria-pressed="true"] {
   background: var(--surface);
   color: var(--text);
 }
-.cm-activeLine {
-  background: var(--selection) !important;
-}
 .cm-cursor {
   border-left-color: var(--text) !important;
 }
@@ -778,6 +775,13 @@ button[aria-pressed="true"] {
   min-height: 0;
   overflow: hidden;
 }
+.diff-review[hidden] {
+  display: none;
+}
+.diff-preparing {
+  padding: 8px 12px;
+  color: var(--muted);
+}
 .diff-tools {
   display: flex;
   align-items: center;
@@ -788,12 +792,55 @@ button[aria-pressed="true"] {
 .diff-tools span {
   flex: 1;
 }
+.diff-format-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.diff-format-switch::before {
+  content: "";
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: var(--chrome);
+}
+.diff-format-switch::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 14px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.diff-format-switch[aria-checked="true"]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.diff-format-switch[aria-checked="true"]::after {
+  inset-inline-start: 27px;
+  background: white;
+}
 .diff-headings {
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--chrome);
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
+}
+.diff-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+.diff-heading-note {
+  color: var(--muted);
+  font-size: 12px;
 }
 .diff-host {
   flex: 1;
