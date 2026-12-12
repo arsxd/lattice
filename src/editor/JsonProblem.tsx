@@ -3,10 +3,18 @@ import type { Diagnostic } from "../document/engine";
 
 export function jsonDiagnosticTitle(message: string) {
   const messages: Record<string, string> = {
+    InvalidSymbol: "Unexpected token. Check for an unquoted word or stray character.",
+    InvalidNumberFormat: "This number has an invalid JSON format.",
+    UnexpectedEndOfNumber: "This number is incomplete. Check the decimal or exponent.",
+    InvalidEscapeCharacter: "Invalid escape sequence in this string.",
+    InvalidUnicode: "A Unicode escape needs four hexadecimal digits after \\u.",
+    InvalidCharacter: "Escape this control character inside the string.",
+    UnexpectedEndOfComment: "Remove the unfinished comment.",
     ValueExpected: "A JSON value is missing.",
     PropertyNameExpected:
       "A property name is missing or is not in double quotes.",
     ColonExpected: "A colon is missing between a property name and its value.",
+    TrailingComma: "Remove the trailing comma.",
     CommaExpected: "A comma is missing between entries.",
     CloseBraceExpected: "An object is missing its closing brace (}).",
     CloseBracketExpected: "An array is missing its closing bracket (]).",

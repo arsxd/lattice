@@ -7,6 +7,8 @@ import {
 } from "../document/engine";
 import { selectCell, type SheetSelection } from "../document/sheetSelection";
 
+export type ColumnLayout = Pick<Projection, "columnKinds" | "headers">;
+
 type ColumnIdentity = { kind: ColumnKind; header: string };
 export type ReloadPosition = {
   rowPath: Path;
@@ -16,7 +18,7 @@ export type ReloadPosition = {
   cellWasMissing?: boolean;
 };
 function columnIdentity(
-  view: Projection,
+  view: ColumnLayout,
   column: number,
 ): ColumnIdentity | undefined {
   const kind = view.columnKinds[column];
@@ -24,7 +26,7 @@ function columnIdentity(
     ? undefined
     : { kind, header: view.headers[column] };
 }
-function columnIndex(view: Projection, identity: ColumnIdentity): number {
+function columnIndex(view: ColumnLayout, identity: ColumnIdentity): number {
   return view.columnKinds.findIndex(
     (kind, index) =>
       kind === identity.kind && view.headers[index] === identity.header,
@@ -50,8 +52,8 @@ export function captureReloadPosition(
 /** Column indices can change when an external edit reorders or removes fields. */
 export function remapReloadQuery(
   query: Query,
-  before: Projection,
-  after: Projection,
+  before: ColumnLayout,
+  after: ColumnLayout,
 ): Query {
   const remap = (index: number) => {
     const identity = columnIdentity(before, index);

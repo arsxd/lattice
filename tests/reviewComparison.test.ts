@@ -1,3 +1,4 @@
+import { prepareReview } from "../src/editor/reviewFormat";
 import fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { compareReviewText } from "../src/editor/reviewComparison";
@@ -164,4 +165,29 @@ it("handles an edit on the first and last line, and a swap of everything", () =>
   expect(everything.complete).toBe(true);
   expect(everything.changes.length).toBeGreaterThan(0);
   expect(compareReviewText("same", "same").changes).toEqual([]);
+});
+
+it("compares equivalent JSON across indentation, line endings and compact layout", () => {
+  const before =
+    '{\r\n  "id": 9007199254740993,\r\n  "notes": ["a  b", "\\u0041"]\r\n}\r\n';
+  const after = '{"id":9007199254740993,"notes":["a  b","\\u0041"]}';
+  const result = prepareReview(before, after);
+  expect(result?.before).toBe(result?.after);
+  expect(result?.after).toContain("9007199254740993");
+  expect(result?.after).toContain('"a  b"');
+  expect(result?.after).toContain('"\\u0041"');
+});
+
+it("keeps value edits and property order visible after removing formatting noise", () => {
+  const result = prepareReview(
+    '{\n  "id": 9007199254740993,\n  "message": "a  b"\n}',
+    '{"id":9007199254740994,"message":"a b"}',
+  );
+  expect(result?.before).toContain('"message": "a  b"');
+  expect(result?.after).toContain('"message": "a b"');
+  expect(result?.after).toContain("9007199254740994");
+  expect(prepareReview('{"a":1,"b":2}', '{"b":2,"a":1}')?.before).not.toBe(
+    prepareReview('{"a":1,"b":2}', '{"b":2,"a":1}')?.after,
+  );
+  expect(prepareReview('{"a":1}', '{"a":}')).toBeNull();
 });

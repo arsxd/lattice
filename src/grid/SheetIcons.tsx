@@ -41,14 +41,15 @@ export function TableIcon() {
     <svg
       width="16"
       height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      <rect x="4" y="4" width="16" height="16" rx="1" />
-      <path d="M4 12h16M12 4v16" />
+      <path
+        fillRule="evenodd"
+        d="M2 2h12v12H2z M3 3h4.5v4.5H3z M8.5 3H13v4.5H8.5z M3 8.5h4.5V13H3z M8.5 8.5H13V13H8.5z"
+      />
     </svg>
   );
 }

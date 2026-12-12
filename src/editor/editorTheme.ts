@@ -40,7 +40,10 @@ export function editorTheme(dark: boolean) {
         "&": { backgroundColor: "var(--surface)", color: "var(--text)" },
         ".cm-content": { caretColor: "var(--text)" },
         ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--text)" },
-        ".cm-activeLine": { backgroundColor: "var(--hover)" },
+        // CodeMirror paints selected text behind the active line.
+        ".cm-activeLine": {
+          backgroundColor: "color-mix(in srgb, var(--muted) 8%, transparent)",
+        },
         "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
           backgroundColor: "var(--text-selection)",
         },

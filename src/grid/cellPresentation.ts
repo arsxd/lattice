@@ -1,3 +1,4 @@
+import { TABLE_ACTION_WIDTH } from "./columnSizing";
 import { parseTree } from "jsonc-parser";
 import { compactJson } from "../document/compactJson";
 import { compactPrettyJson } from "../document/compactPrettyJson";
@@ -20,8 +21,10 @@ export function wrappedHeight(
   let maxLines = 1;
   for (const cell of cells) {
     if (!cell.text) continue;
-    // Match cell padding and the preview’s reserved overflow-indicator gutter.
-    const width = Math.max(20, cell.width - 16 - 18);
+    // Nested previews share one slot for the ellipsis and Open as table.
+    // Include both 8px paddings, the grid border and a pixel for rounding.
+    const gutter = cell.nested ? TABLE_ACTION_WIDTH : 18;
+    const width = Math.max(20, cell.width - 16 - 2 - gutter);
     const limit = cell.nested ? limits.nested : limits.plain;
     let lines = 0;
     for (const paragraph of cell.text

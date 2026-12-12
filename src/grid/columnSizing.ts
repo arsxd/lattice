@@ -1,6 +1,9 @@
 import type { Projection, Row } from "../document/engine";
 import { nestedTablePath } from "./columnRoles";
 
+// The 29px Open as table gutter extends 5px into the cell's end padding.
+export const TABLE_ACTION_WIDTH = 24;
+
 /** Automatic defaults only; callers retain explicit user width overrides. */
 export function contentColumnWidths(
   projection: Pick<Projection, "headers" | "columnKinds"> & {
@@ -23,7 +26,7 @@ export function contentColumnWidths(
   ) => {
     // Match the room reserved for Open as table even when the icon is hidden.
     const tableGutter = nestedTablePath(cell, projection.columnKinds[index])
-      ? 24
+      ? TABLE_ACTION_WIDTH
       : 0;
     // Numeric cells use tabular digits; zero gives their digit advance.
     const measured = cell.type === "number" ? text.replace(/\d/g, "0") : text;

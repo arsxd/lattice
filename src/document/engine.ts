@@ -10,6 +10,7 @@ import {
   SyntaxKind,
   parseTree,
   printParseErrorCode,
+  ParseErrorCode,
   type Node,
   type ParseError,
 } from "jsonc-parser";
@@ -20,6 +21,7 @@ export type Kind =
 export type Diagnostic = {
   message: string;
   offset: number;
+  length?: number;
   line: number;
   column: number;
 };
@@ -170,31 +172,92 @@ function preflight(text: string) {
       depth--;
   }
 }
+type ParseIssue = Pick<Diagnostic, "message" | "offset" | "length">;
+
+function describeParseError(text: string, error: ParseError): ParseIssue {
+  const message = printParseErrorCode(error.error);
+  const { offset, length } = error;
+  switch (error.error) {
+    case ParseErrorCode.InvalidUnicode:
+    case ParseErrorCode.InvalidEscapeCharacter:
+    case ParseErrorCode.InvalidCharacter: {
+      const token = text.slice(offset, offset + length);
+      if (error.error === ParseErrorCode.InvalidCharacter) {
+        // oxlint-disable-next-line eslint/no-control-regex -- unescaped JSON control characters are the diagnostic target
+        const control = token.search(/[\u0000-\u001f]/);
+        if (control >= 0) return { message, offset: offset + control, length: 1 };
+      } else {
+        for (const escape of token.matchAll(/\\(?:u[0-9a-fA-F]{0,4}|[\s\S])/g)) {
+          const sequence = escape[0];
+          const body = sequence[1];
+          const invalid = error.error === ParseErrorCode.InvalidUnicode
+            ? body === "u" && sequence.length !== 6
+            : !'"\\/bfnrtu'.includes(body);
+          if (invalid)
+            return { message, offset: offset + escape.index, length: sequence.length };
+        }
+      }
+      return { message, offset, length };
+    }
+    case ParseErrorCode.InvalidSymbol:
+    case ParseErrorCode.InvalidNumberFormat:
+    case ParseErrorCode.UnexpectedEndOfNumber:
+    case ParseErrorCode.InvalidCommentToken:
+    case ParseErrorCode.UnexpectedEndOfComment:
+      return { message, offset, length };
+    default:
+      return { message, offset };
+  }
+}
+
 function parse(text: string): {
   root?: Node;
-  issues: { message: string; offset: number }[];
+  issues: ParseIssue[];
 } {
   preflight(text);
   const errors: ParseError[] = [];
-  const root = parseTree(normal(text), errors, {
+  const source = normal(text);
+  const root = parseTree(source, errors, {
     disallowComments: true,
     allowTrailingComma: false,
     allowEmptyContent: false,
   });
-  const issues: { message: string; offset: number }[] = errors.map((e) => ({
-    message: printParseErrorCode(e.error),
-    offset: e.offset,
-  }));
+  const expectsEntry = (error: ParseError) =>
+    error.error === ParseErrorCode.ValueExpected ||
+    error.error === ParseErrorCode.PropertyNameExpected;
+  const closingErrors = new Set(
+    errors.filter((error) => expectsEntry(error) &&
+      (source[error.offset] === "}" || source[error.offset] === "]"))
+      .map(({ offset }) => offset),
+  );
+  const scanner = closingErrors.size ? createScanner(source, true) : null;
+  const trailingCommas = new Map<number, number>();
+  const duplicates: ParseIssue[] = [];
   if (root) {
     const pending = [root];
     while (pending.length) {
       const n = pending.pop()!;
+      const closingOffset = n.offset + n.length - 1;
+      if (scanner && closingErrors.has(closingOffset) &&
+          (n.type === "object" || n.type === "array")) {
+        const entry = n.children?.at(-1);
+        const lastValue = n.type === "object" ? entry?.children?.[1] : entry;
+        if (lastValue) {
+          scanner.setPosition(lastValue.offset + lastValue.length);
+          if (scanner.scan() === SyntaxKind.CommaToken) {
+            const comma = scanner.getTokenOffset();
+            const close = n.type === "object" ? SyntaxKind.CloseBraceToken : SyntaxKind.CloseBracketToken;
+            if (scanner.scan() === close && scanner.getTokenOffset() === closingOffset)
+              trailingCommas.set(closingOffset, comma);
+          }
+        }
+      }
       if (n.type === "object") {
         const keys = new Set<string>();
         for (const prop of n.children ?? []) {
           const key = String(prop.children![0].value);
           if (keys.has(key))
-            issues.push({
+            duplicates.push({
               message: `Duplicate key ${JSON.stringify(key)}. Repair in Source before table editing.`,
               offset: prop.offset,
             });
@@ -204,7 +267,17 @@ function parse(text: string): {
       for (const c of n.children ?? []) pending.push(c);
     }
   }
-  return { root, issues };
+  const reported = new Set<number>();
+  const issues = errors.flatMap((error) => {
+    const comma = expectsEntry(error) ? trailingCommas.get(error.offset) : undefined;
+    if (comma === undefined)
+      return [describeParseError(source, error)];
+    // Objects can report both a missing property and a missing value at the same brace.
+    if (reported.has(comma)) return [];
+    reported.add(comma);
+    return [{ message: "TrailingComma", offset: comma }];
+  });
+  return { root, issues: issues.concat(duplicates) };
 }
 function child(n: Node, segment: string | number): Node | undefined {
   if (n.type === "object" && typeof segment === "string")
@@ -223,6 +296,49 @@ function entries(n: Node): [string | number, Node][] {
       ? (n.children ?? []).map((v, i) => [i, v])
       : [];
 }
+function rowFields(table: Node): Set<string> {
+  const fields = new Set<string>();
+  for (const item of table.children ?? []) {
+    const row = table.type === "object" ? item.children![1] : item;
+    if (row.type !== "object") continue;
+    for (const property of row.children ?? [])
+      fields.add(String(property.children![0].value));
+    if (fields.size > 200)
+      throw new Error("This table exceeds the 200-column editing limit.");
+  }
+  return fields;
+}
+
+function newRowContent(table: Node, raw?: string): string {
+  const fields = rowFields(table);
+  const value =
+    raw ??
+    "{" + [...fields].map((key) => JSON.stringify(key) + ": null").join(", ") + "}";
+  if (table.type === "array") return value;
+
+  const existing = new Set(
+    (table.children ?? []).map((property) => String(property.children![0].value)),
+  );
+  let key: string;
+  let max = "0";
+  let numeric = true;
+  for (const name of existing) {
+    if (!/^(0|[1-9]\d*)$/.test(name)) {
+      numeric = false;
+      break;
+    }
+    if (name.length > max.length || (name.length === max.length && name > max))
+      max = name;
+  }
+  if (numeric) key = String(BigInt(max) + 1n);
+  else {
+    let i = 1;
+    while (existing.has(`row_${i}`)) i++;
+    key = `row_${i}`;
+  }
+  return JSON.stringify(key) + ": " + value;
+}
+
 function numberParts(raw: string) {
   const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(raw)!;
   const fraction = m[3] ?? "";
@@ -280,6 +396,10 @@ export class DocumentEngine {
   private reparse(parsed?: ReturnType<typeof parse>) {
     const { root, issues } = parsed ?? parse(this.text);
     this.root = root;
+    if (!issues.length) {
+      this.diagnostics = [];
+      return;
+    }
     const starts = [0];
     for (let i = 0; i < this.text.length; i++)
       if (this.text[i] === "\n") starts.push(i + 1);
@@ -338,11 +458,27 @@ export class DocumentEngine {
         "The document changed. Select the value again before editing.",
       );
   }
-  private commit(next: string, strict: boolean) {
+  private commit(next: string, strict: boolean, knownPatch?: Patch) {
     if (next === this.text) return;
     const result = parse(next);
     if (strict && result.issues.length)
       throw new Error(result.issues[0].message);
+    const patch = knownPatch ?? this.changedRange(next);
+    this.past.push(patch);
+    this.historyChars += patch.before.length + patch.after.length;
+    this.future = [];
+    while (
+      this.past.length > 1 &&
+      (this.past.length > 1000 || this.historyChars > 32 * 1024 * 1024)
+    ) {
+      const p = this.past.shift()!;
+      this.historyChars -= p.before.length + p.after.length;
+    }
+    this.text = next;
+    this.revision++;
+    this.reparse(result);
+  }
+  private changedRange(next: string): Patch {
     let start = 0;
     while (
       start < next.length &&
@@ -360,24 +496,11 @@ export class DocumentEngine {
       endOld--;
       endNew--;
     }
-    const patch = {
+    return {
       offset: start,
       before: this.text.slice(start, endOld),
       after: next.slice(start, endNew),
     };
-    this.past.push(patch);
-    this.historyChars += patch.before.length + patch.after.length;
-    this.future = [];
-    while (
-      this.past.length > 1 &&
-      (this.past.length > 1000 || this.historyChars > 32 * 1024 * 1024)
-    ) {
-      const p = this.past.shift()!;
-      this.historyChars -= p.before.length + p.after.length;
-    }
-    this.text = next;
-    this.revision++;
-    this.reparse(result);
   }
   source(text: string, revision: number, strict = false) {
     this.guard(revision);
@@ -408,6 +531,31 @@ export class DocumentEngine {
     this.revision++;
     this.reparse();
   }
+  private appendItem(
+    node: Node,
+    content: string,
+    splice: (offset: number, length: number, value: string) => void,
+  ) {
+    const children = node.children ?? [];
+    const newline = this.text.indexOf("\n", node.offset);
+    const multiline = newline >= 0 && newline < node.offset + node.length;
+    const eol = multiline && this.text.includes("\r\n") ? "\r\n" : "\n";
+    const indentAt = (offset: number) =>
+      /^[\t ]*/.exec(
+        this.text.slice(this.text.lastIndexOf("\n", offset) + 1, offset),
+      )![0];
+    const last = children.at(-1);
+    if (last) {
+      const separator = multiline ? eol + indentAt(children[0].offset) : " ";
+      splice(last.offset + last.length, 0, "," + separator + content);
+    } else {
+      splice(
+        node.offset + 1,
+        0,
+        multiline ? eol + indentAt(node.offset) + "  " + content : content,
+      );
+    }
+  }
   mutate(command: Mutation, revision: number) {
     this.guard(revision);
     if (this.diagnostics.length)
@@ -415,6 +563,10 @@ export class DocumentEngine {
         "Repair source errors and duplicate keys before table editing.",
       );
     if (command.action === "batch") {
+      if (command.commands.length === 1) {
+        this.mutate(command.commands[0], revision);
+        return;
+      }
       if (command.commands.length > 10000)
         throw new Error("Select at most 10,000 cells per operation.");
       const draft = new DocumentEngine(this.text);
@@ -432,6 +584,7 @@ export class DocumentEngine {
       this.commit(
         this.text.slice(0, offset) + value + this.text.slice(offset + length),
         true,
+        { offset, before: this.text.slice(offset, offset + length), after: value },
       );
     if (command.action === "column-edit") {
       const draft = new DocumentEngine(this.text);
@@ -469,14 +622,10 @@ export class DocumentEngine {
         parent = this.node(parentPath);
       if (parent.type !== "object" && parent.type !== "array")
         throw new Error("Select a table row.");
-      const draft = new DocumentEngine(this.text);
-      draft.mutate({ action: "add-row", path: parentPath }, draft.revision);
-      const added = entries(draft.node(parentPath)).at(-1)!;
-      const raw = command.duplicate
-        ? this.raw(command.path)
-        : draft.raw([...parentPath, added[0]]);
-      const content =
-        parent.type === "object" ? JSON.stringify(added[0]) + ": " + raw : raw;
+      const content = newRowContent(
+        parent,
+        command.duplicate ? this.raw(command.path) : undefined,
+      );
       const item = n.parent?.type === "property" ? n.parent : n;
       if (command.where === "before") splice(item.offset, 0, content + ", ");
       else splice(item.offset + item.length, 0, ", " + content);
@@ -485,43 +634,15 @@ export class DocumentEngine {
     if (command.action === "add-row" || command.action === "add-column") {
       if (n.type !== "object" && n.type !== "array")
         throw new Error("Select a table first.");
-      const rows = entries(n);
-      const objects = rows.filter(([, value]) => value.type === "object");
-      const fields = new Set<string>();
-      for (const [, value] of objects) {
-        for (const [key] of entries(value)) fields.add(String(key));
-        if (fields.size > 200)
-          throw new Error("This table exceeds the 200-column editing limit.");
-      }
-      const keys = [...fields];
       if (command.action === "add-row") {
-        let key: string | undefined;
-        if (n.type === "object") {
-          const existing = new Set(rows.map(([key]) => String(key)));
-          if ([...existing].every((key) => /^(0|[1-9]\d*)$/.test(key))) {
-            let max = 0n;
-            for (const key of existing)
-              if (BigInt(key) > max) max = BigInt(key);
-            key = String(max + 1n);
-          } else {
-            let i = 1;
-            while (existing.has(`row_${i}`)) i++;
-            key = `row_${i}`;
-          }
-        }
-        const raw =
-          "{" +
-          keys.map((key) => JSON.stringify(key) + ": null").join(", ") +
-          "}";
-        this.mutate(
-          { action: "insert", path: command.path, key, raw },
-          revision,
-        );
+        this.appendItem(n, newRowContent(n), splice);
       } else {
+        const keys = rowFields(n);
+        const objects = entries(n).filter(([, value]) => value.type === "object");
         if (!command.key.trim()) throw new Error("Enter a column name.");
-        if (keys.includes(command.key))
+        if (keys.has(command.key))
           throw new Error("A column with this name already exists.");
-        if (keys.length === 200)
+        if (keys.size === 200)
           throw new Error("This build supports at most 200 table columns.");
         if (!objects.length)
           throw new Error("Add a row before adding a column.");
@@ -649,34 +770,7 @@ export class DocumentEngine {
       n.type === "object"
         ? JSON.stringify(command.key) + ": " + command.raw
         : command.raw;
-    const children = n.children ?? [];
-    const multiline = this.text
-      .slice(n.offset, n.offset + n.length)
-      .includes("\n");
-    const eol = this.text.includes("\r\n") ? "\r\n" : "\n";
-    const lineStart = this.text.lastIndexOf("\n", n.offset) + 1;
-    const indent = /^[\t ]*/.exec(this.text.slice(lineStart, n.offset))![0];
-    const itemIndent = children.length
-      ? /^[\t ]*/.exec(
-          this.text.slice(
-            this.text.lastIndexOf("\n", children[0].offset) + 1,
-            children[0].offset,
-          ),
-        )![0]
-      : indent + "  ";
-    if (children.length) {
-      const last = children.at(-1)!;
-      splice(
-        last.offset + last.length,
-        0,
-        "," + (multiline ? eol + itemIndent : " ") + content,
-      );
-    } else
-      splice(
-        n.offset + 1,
-        0,
-        multiline ? eol + indent + "  " + content : content,
-      );
+    this.appendItem(n, content, splice);
   }
   private compactPreview(n: Node): string {
     const hit = this.previews.get(n);
@@ -756,13 +850,58 @@ export class DocumentEngine {
     // Only the selected cells are needed: skip building the visible page.
     return this.project(query, selection, undefined, true).selectedCells ?? [];
   }
+  deleteRows(query: Query, selection: SheetSelection, revision: number) {
+    this.guard(revision);
+    if (this.diagnostics.length)
+      throw new Error("Repair source errors before deleting rows.");
+    if (selection.mode !== "rows") throw new Error("Select rows to delete.");
+
+    const table = this.node(query.path);
+    if (table.type !== "array" && table.type !== "object")
+      throw new Error("Select a table first.");
+    const { rowKeys } = this.project(
+      query, undefined, undefined, false, selection.spans,
+    );
+    const selected = new Set(rowKeys);
+    if (!selected.size) return;
+
+    const children = table.children ?? [];
+    const parts: string[] = [];
+    let start: number | undefined;
+    let cursor = 0;
+    for (const [index, item] of children.entries()) {
+      const key = table.type === "array" ? index : String(item.children![0].value);
+      if (selected.has(key)) {
+        start ??= index;
+        continue;
+      }
+      if (start !== undefined) {
+        parts.push(this.text.slice(cursor, children[start].offset));
+        cursor = item.offset;
+        start = undefined;
+      }
+    }
+    if (start !== undefined) {
+      const last = children.at(-1)!;
+      const previous = children[start - 1];
+      // At the end of the container, the comma is before the removed rows.
+      const from = previous
+        ? previous.offset + previous.length
+        : children[start].offset;
+      parts.push(this.text.slice(cursor, from));
+      cursor = last.offset + last.length;
+    }
+    parts.push(this.text.slice(cursor));
+    this.commit(parts.join(""), true);
+  }
+
   project(
     query: Query,
     selection?: SheetSelection,
     locateRowPath?: Path,
     selectionOnly = false,
-    rowIdSpans?: Span[],
-  ): Projection & { selectedCells?: SelectedCell[][]; rowIds?: string[] } {
+    rowSpans?: Span[],
+  ): Projection & { selectedCells?: SelectedCell[][]; rowKeys?: (string | number)[] } {
     let path = query.path;
     let n: Node | undefined;
     try {
@@ -1119,16 +1258,16 @@ export class DocumentEngine {
       this.rowCache.unshift({ key: cacheKey, filtered });
       this.rowCache.length = Math.min(this.rowCache.length, 3);
     }
-    if (rowIdSpans) {
-      const rowIds: string[] = [];
-      for (const [start, end] of rowIdSpans)
+    if (rowSpans) {
+      const rowKeys: (string | number)[] = [];
+      for (const [start, end] of rowSpans)
         for (
           let index = Math.max(0, start);
           index <= Math.min(end, filtered.length - 1);
           index++
         )
-          rowIds.push(pointer(pathOf(filtered[index][0])));
-      return { rowIds } as never;
+          rowKeys.push(filtered[index][0]);
+      return { path, rowKeys } as never;
     }
     const searchHeaderMatches = search
       ? headers.flatMap((name, i) =>

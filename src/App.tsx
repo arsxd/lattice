@@ -1,3 +1,5 @@
+import { ReloadReview, type ReloadComparison } from "./workspace/ReloadReview";
+import { suggestReloadMerge } from "./workspace/reloadMerge";
 import { SourceFormatButton } from "./editor/SourceFormatButton";
 import { FileLocation } from "./workspace/FileLocation";
 import { ActiveFilters, columnFilterSummaries } from "./grid/ActiveFilters";
@@ -29,6 +31,7 @@ import { BrowserRecovery } from "./workspace/browserRecovery";
 import {
   captureReloadPosition,
   remapReloadQuery,
+  type ColumnLayout,
   restoreReloadSelection,
 } from "./workspace/reloadPosition";
 import { PaneResizeHandle, usePaneWidth } from "./grid/PaneResizeHandle";
@@ -150,6 +153,12 @@ type Session = {
   sheets: Projection["children"];
   truncatedSheets: boolean;
 };
+type SheetViewSettings = {
+  query: Pick<Query, "records" | "showIndex" | "sort" | "filters" | "valueFilters">;
+  layout: ColumnLayout;
+  revision: number;
+  client: DocumentClient;
+};
 const sessionDirty = (s: Session) => s.view.dirty || s.source !== s.sourceBase;
 type InlineEdit = {
   rename?: boolean;
@@ -169,13 +178,23 @@ const singleCell = (selection: SheetSelection | null) =>
   selection.anchor.c === selection.end.c;
 export default function App() {
   const [sourceWrapLines, setSourceWrapLines] = useState(false);
-  const [hasSourceLocation, setHasSourceLocation] = useState(false);
-  const sourceSearch = useRef<(() => void) | null>(null);
+  const [sourceAllFolded, setSourceAllFolded] = useState(false);
+  const sourceFoldAll = useRef<(() => void) | null>(null);
+  const [sourceFindOpen, setSourceFindOpen] = useState(false);
+  const sourceFindToggle = useRef<(() => void) | null>(null);
   const sourceLocate = useRef<(() => void) | null>(null);
   const [formattingSource, setFormattingSource] = useState(false);
   const sourceFormatter = useRef<
     ((action: "pretty" | "compact" | "minify") => Promise<void>) | null
   >(null);
+  const [reloadComparison, setReloadComparison] = useState<ReloadComparison | null>(null);
+  const reloadReviewResolve = useRef<((text: string | null) => void) | null>(null);
+  function answerReload(text: string | null) {
+    const resolve = reloadReviewResolve.current;
+    reloadReviewResolve.current = null;
+    setReloadComparison(null);
+    resolve?.(text);
+  }
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [discardContext, setDiscardContext] = useState("");
   const discardResolve = useRef<((answer: boolean) => void) | null>(null);
@@ -249,6 +268,7 @@ export default function App() {
   const textMeasure = useMemo(createTextMeasurer, []);
   const [rowHeights, setRowHeights] = useState<Record<string, number>>({});
   const sessions = useRef(new Map<string, Session>());
+  const sheetViewSettings = useRef(new Map<string, Map<string, SheetViewSettings>>());
   const navigationHistory = useRef(new Map<string, NavigationHistory>());
   const sourceTableScroll = useRef(
     new Map<string, { top: number; left: number }>(),
@@ -806,6 +826,7 @@ export default function App() {
         return;
       target.client.dispose();
       sessions.current.delete(id);
+      sheetViewSettings.current.delete(id);
       navigationHistory.current.delete(id);
       sourceTableScroll.current.delete(id);
       if (id === activeId) {
@@ -970,15 +991,13 @@ export default function App() {
     });
   }
   async function reloadSource() {
-    if (!doc) return;
+    const currentClient = client.current;
+    if (!doc || !currentClient) return;
+    if (inline || editing || valueBarHasChanges.current()) {
+      setNotice("Finish or discard the cell edit before reloading.");
+      return;
+    }
     await run(async () => {
-      if (
-        dirty &&
-        !(await discard(
-          "Reload the file and discard this document's unsaved changes? Other tabs stay open.",
-        ))
-      )
-        return;
       const element = grid.current?.element;
       const scrollTop = element?.scrollTop ?? 0,
         scrollLeft = element?.scrollLeft ?? 0;
@@ -1000,9 +1019,64 @@ export default function App() {
         : null;
       const opened = await reloadFile(doc);
       if (!opened) return;
-      const next = await prepare(opened, [], false, query.showIndex);
+      if (
+        !doc.reviewUnavailable &&
+        opened.text === doc.text &&
+        opened.name === doc.name
+      ) {
+        setNotice("The file on disk hasn’t changed.");
+        return;
+      }
+
+      const current = await currentClient.call<{ text: string }>("text");
+      const snapshot = currentSnapshot.current;
+      const draft = snapshot?.source;
+      const local =
+        draft !== undefined &&
+        draft !== snapshot?.sourceBase &&
+        (snapshot?.mode === "source" || snapshot?.mode === "review")
+          ? draft
+          : current.text;
+      const hasLocalEdits =
+        local !== opened.text && (!!doc.reviewUnavailable || local !== doc.text);
+      const merged =
+        hasLocalEdits && !doc.reviewUnavailable && opened.name === doc.name
+          ? suggestReloadMerge(doc.text, local, opened.text)
+          : undefined;
+      const chosen = await new Promise<string | null>((resolve) => {
+        reloadReviewResolve.current = resolve;
+        setReloadComparison({
+          name: opened.name,
+          local: local === opened.text && !doc.reviewUnavailable ? doc.text : local,
+          disk: opened.text,
+          hasLocalEdits,
+          merged,
+        });
+      });
+      if (chosen === null) return;
+      if (opened.handle && (await reloadFile(opened))?.text !== opened.text)
+        throw new Error(
+          "The file changed again during review. Reload it again to compare the latest version.",
+        );
+
+      const next = await prepare(
+        { ...opened, reviewUnavailable: false },
+        [],
+        false,
+        query.showIndex,
+      );
       let adopted = false;
       try {
+        if (chosen !== opened.text) {
+          await next.client.call("review-apply", {
+            text: chosen,
+            revision: next.view.revision,
+          });
+          const applied = await next.client.call<{ text: string; revision: number }>("text");
+          next.source = applied.text;
+          next.sourceBase = applied.text;
+          next.sourceRevision = applied.revision;
+        }
         const path = [...query.path];
         while (path.length) {
           try {
@@ -1037,15 +1111,30 @@ export default function App() {
           next.view,
           located?.row,
         );
-        // Stay in the view the user was working in; only Source needs restoring
-        // because a freshly prepared session always opens as a table.
-        if ((mode === "review" ? reviewOrigin : mode) === "source") {
+        next.sheets = next.view.sheets ?? next.view.children;
+        next.truncatedSheets =
+          next.view.sheetsTruncated ??
+          (next.view.rootKind === "object" && next.view.truncatedChildren);
+        if (
+          next.view.diagnostics.length ||
+          (mode === "review" ? reviewOrigin : mode) === "source"
+        ) {
           next.mode = "source";
-          next.sourceScope =
-            JSON.stringify(path) === JSON.stringify(query.path)
-              ? sourceScope
-              : null;
-        }
+          if (
+            sourceScope &&
+            !next.view.diagnostics.length &&
+            pointer(path) === pointer(query.path)
+          ) {
+            const range = await next.client
+              .call<{ from: number; to: number } | null>("locate", { path: sourceScope.path })
+              .catch(() => null);
+            if (range) next.sourceScope = { ...range, path: sourceScope.path };
+          }
+        } else next.mode = "table";
+        if (currentSnapshot.current?.source !== draft)
+          throw new Error(
+            "The editor draft changed during reload. Reload again to review the latest edits.",
+          );
         next.id = activeId;
         navigationHistory.current.delete(activeId);
         client.current?.dispose();
@@ -1075,7 +1164,11 @@ export default function App() {
                   : 0;
           }),
         );
-        setNotice("File reloaded.");
+        setNotice(
+          chosen === opened.text
+            ? "File reloaded."
+            : "Merge applied to this tab. Save to keep it.",
+        );
       } finally {
         if (!adopted) {
           next.client.dispose();
@@ -1131,6 +1224,21 @@ export default function App() {
           }
         }
       } else await client.current!.call("locate", { path: target });
+      let settings = sheetViewSettings.current.get(activeId);
+      if (!settings) {
+        settings = new Map();
+        sheetViewSettings.current.set(activeId, settings);
+      }
+      if (view && client.current && JSON.stringify(view.path) === JSON.stringify(query.path)) {
+        const { records, showIndex, sort, filters, valueFilters } = query;
+        settings.set(JSON.stringify(query.path), {
+          query: { records, showIndex, sort, filters, valueFilters },
+          layout: { columnKinds: view.columnKinds, headers: view.headers },
+          revision: view.revision,
+          client: client.current,
+        });
+      }
+      const saved = settings.get(JSON.stringify(target));
       const activeFind = {
         search: findDraft,
         searchCaseSensitive: query.searchCaseSensitive,
@@ -1141,20 +1249,34 @@ export default function App() {
         previous.search === activeFind.search &&
         previous.searchCaseSensitive === activeFind.searchCaseSensitive &&
         previous.searchWholeWord === activeFind.searchWholeWord;
-      const q = {
-        ...(previous ?? {
-          ...query,
-          filters: undefined,
-          valueFilters: undefined,
-          records: true,
-          sort: undefined,
-        }),
+      let q: Query = {
+        ...query,
+        records: saved?.query.records ?? true,
+        sort: saved?.query.sort,
+        filters: saved?.query.filters,
+        valueFilters: saved?.query.valueFilters,
+        optionsColumn: undefined,
         ...activeFind,
         path: target,
         searchResult: sameSearch ? previous.searchResult : undefined,
         page: sameSearch ? previous.page : 0,
       };
-      await refresh(q);
+      if (saved && (q.sort || q.filters || q.valueFilters) &&
+          (saved.client !== client.current || saved.revision !== view?.revision ||
+            saved.query.showIndex !== q.showIndex)) {
+        const layout = await client.current!.call<ColumnLayout>("project", {
+          ...q,
+          page: 0,
+          search: "",
+          searchResult: undefined,
+          sort: undefined,
+          filters: undefined,
+          valueFilters: undefined,
+        });
+        q = remapReloadQuery(q, saved.layout, layout);
+      }
+      const projection = await refresh(q);
+      if (projection) q = { ...q, page: projection.page };
       navigationHistory.current.set(
         activeId,
         recordNavigation(history, query, q, historyIndex),
@@ -1226,11 +1348,13 @@ export default function App() {
     setSourceRevision(result.revision);
     setSourceScope(scope);
     setMode("source");
-    if (currentCell && currentCell.type !== "missing") {
+    const selectionPath = singleSourceRow ??
+      (currentCell && currentCell.type !== "missing" ? currentCell.path : null);
+    if (selectionPath) {
       try {
         const range = await client.current.call<{ from: number; to: number }>(
           "locate",
-          { path: currentCell.path, property: !!selectedIdentifier },
+          { path: selectionPath, property: !singleSourceRow && !!selectedIdentifier },
         );
         const relative = scopedSelectionRange(range, scope);
         if (relative) setSourceTarget({ ...relative, id: Date.now() });
@@ -2420,6 +2544,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
+      if (reloadReviewResolve.current) return;
       if (discardPrompt) {
         if (e.key === "Escape") answerDiscard(false);
         return;
@@ -2600,12 +2725,6 @@ export default function App() {
       ? selectedRowPath
       : undefined;
   const selectedSourcePath = selectedSourceValue?.path ?? singleSourceRow;
-  const sourceLocationLabel =
-    selectedRowPath && selectedRowPosition !== undefined
-      ? `row ${selectedRowPosition + 1}`
-      : activeCell && view?.rows[activeCell.row]
-        ? `${columnLetter(activeCell.column)}${rowLabel(activeCell.row)}`
-        : "selected cell";
   const sourceIsSelectedValue =
     !!sourceScope &&
     pointer(sourceScope.path) !== pointer(view?.path ?? query.path);
@@ -2637,7 +2756,7 @@ export default function App() {
     });
   }
   async function selectionMutation(
-    action: "paste" | "fill",
+    action: "paste" | "fill" | "delete-rows",
     selected: SheetSelection,
     text?: string,
   ) {
@@ -2653,7 +2772,9 @@ export default function App() {
       });
       setSelection(null);
       setSheetSelection(null);
-      await refresh();
+      const updated = await refresh();
+      if (action === "delete-rows" && updated && updated.page !== query.page)
+        setQuery({ ...query, page: updated.page });
     } finally {
       progress(false);
     }
@@ -3365,21 +3486,17 @@ export default function App() {
                     </span>
                   ))}
                 </nav>
+                {mode === "source" && (
+                  <button
+                    className="source-fold-all"
+                    disabled={busy}
+                    onClick={() => sourceFoldAll.current?.()}
+                  >
+                    {sourceAllFolded ? "Unfold all" : "Fold all"}
+                  </button>
+                )}
                 <div className="spacer" />
-                {mode === "source" &&
-                  !sourceIsSelectedValue &&
-                  hasSourceLocation && (
-                    <button
-                      className="source-cell-locator"
-                      disabled={busy}
-                      title={`Find ${sourceLocationLabel} in source`}
-                      onClick={() => sourceLocate.current?.()}
-                    >
-                      Go to {sourceLocationLabel}
-                    </button>
-                  )}
-                {mode === "source" &&
-                (view?.path.length || selectedSourcePath) ? (
+                {mode === "source" && (Boolean(view?.path.length) || sourceIsSelectedValue) && (
                   <div
                     className="view-mode source-scope-switch"
                     title={
@@ -3390,34 +3507,22 @@ export default function App() {
                     role="group"
                     aria-label="Source scope"
                   >
-                    {!!view?.path.length && (
+                    {view?.path.length ? (
                       <button
-                        aria-pressed={
-                          !!sourceScope &&
-                          pointer(sourceScope.path) ===
-                            pointer(view?.path ?? [])
-                        }
+                        aria-pressed={!!sourceScope && !sourceIsSelectedValue}
                         disabled={busy || sourceDirty}
                         onClick={() =>
                           void run(() => showSource(view.path).then(() => {}))
                         }
                       >
-                        Current sheet
+                        This table
                       </button>
-                    )}
-                    {selectedSourcePath && (
+                    ) : null}
+                    {sourceIsSelectedValue && (
                       <button
-                        aria-pressed={
-                          !!sourceScope &&
-                          pointer(sourceScope.path) ===
-                            pointer(selectedSourcePath)
-                        }
+                        aria-pressed="true"
                         disabled={busy || sourceDirty}
-                        onClick={() =>
-                          void run(() =>
-                            showSource(selectedSourcePath).then(() => {}),
-                          )
-                        }
+                        onClick={() => void run(() => showSource(sourceScope.path).then(() => {}))}
                       >
                         {singleSourceRow ? "Selected row" : "Selected value"}
                       </button>
@@ -3432,7 +3537,20 @@ export default function App() {
                       Whole document
                     </button>
                   </div>
-                ) : null}
+                )}
+                {mode === "source" && sourceTarget && !sourceIsSelectedValue && (
+                  <button
+                    className="source-cell-locator"
+                    disabled={busy}
+                    title="Jump to the selected cell or row in the JSON source"
+                    onClick={() => sourceLocate.current?.()}
+                  >
+                    {singleSourceRow ? "Selected row" : "Selected cell"}
+                    {!singleSourceRow && activeCell && view?.rows[activeCell.row]
+                      ? ` · ${columnLetter(activeCell.column)}${rowLabel(activeCell.row)}`
+                      : ""}
+                  </button>
+                )}
                 {mode === "source" && formattingSource && (
                   <span className="source-format-status" role="status">
                     Formatting…
@@ -3445,19 +3563,33 @@ export default function App() {
                     aria-label="Source actions"
                   >
                     <button
-                      onClick={() => sourceSearch.current?.()}
-                      title="Find in source (Ctrl/⌘+F)"
-                    >
-                      Find
-                    </button>
-                    <button
                       aria-pressed={sourceWrapLines}
                       aria-keyshortcuts="Alt+W"
-                      data-mnemonic="W"
                       title="Wrap long source lines visually (Alt+W)"
                       onClick={() => setSourceWrapLines(!sourceWrapLines)}
                     >
-                      <MnemonicLabel label="Wrap lines" letter="W" />
+                      Wrap lines
+                    </button>
+                    <button
+                      className="source-find-toggle"
+                      aria-label="Find"
+                      aria-pressed={sourceFindOpen}
+                      title="Find in source (Ctrl/⌘+F)"
+                      onClick={() => sourceFindToggle.current?.()}
+                    >
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                      >
+                        <circle cx="7" cy="7" r="4" />
+                        <path d="m10 10 3 3" />
+                      </svg>
                     </button>
                     <div
                       className="source-format-options"
@@ -3861,6 +3993,9 @@ export default function App() {
                         selectionMutation("paste", selected, text)
                       }
                       fill={(selected) => selectionMutation("fill", selected)}
+                      deleteRows={(selected) =>
+                        selectionMutation("delete-rows", selected)
+                      }
                       apply={async (ops) => {
                         await mutate(
                           { action: "batch", commands: ops },
@@ -4350,13 +4485,25 @@ export default function App() {
                   <SourceEditor
                     dark={dark}
                     wrapLines={sourceWrapLines}
+                    onWrapLinesChange={setSourceWrapLines}
+                    onFindToggleReady={(toggle) => {
+                      sourceFindToggle.current = toggle;
+                    }}
+                    onFindOpenChange={setSourceFindOpen}
+                    onFoldAllReady={(toggle) => {
+                      sourceFoldAll.current = toggle;
+                    }}
+                    onFoldAllChange={setSourceAllFolded}
+                    onNotice={setNotice}
                     onLocateReady={(locate) => {
                       sourceLocate.current = locate;
                     }}
-                    onLocationChange={setHasSourceLocation}
-                    onSearchReady={(open) => {
-                      sourceSearch.current = open;
-                    }}
+                    onOpenSelection={
+                      !sourceIsSelectedValue && selectedSourcePath && !sourceDirty && !busy
+                        ? () => void run(() => showSource(selectedSourcePath).then(() => {}))
+                        : undefined
+                    }
+                    selectionScopeLabel={singleSourceRow ? "Selected row" : "Selected value"}
                     onFormatReady={(format) => {
                       sourceFormatter.current = format;
                     }}
@@ -4737,6 +4884,13 @@ export default function App() {
             {recoverySetting}
           </footer>
         </>
+      )}
+      {reloadComparison && (
+        <ReloadReview
+          comparison={reloadComparison}
+          dark={dark}
+          onResolve={answerReload}
+        />
       )}
       {discardPrompt && (
         <div className="modal-backdrop">

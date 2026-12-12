@@ -325,3 +325,22 @@ test("source typing stays quiet and validation runs only on Apply", async ({
   await expect(page.locator(".source-actions")).toHaveCount(0);
   await expect(alert).toHaveCount(0);
 });
+
+test("Source marks a trailing comma itself and explains it on hover and Apply", async ({ page }) => {
+  await open(page, '[1]', "comma.json");
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON source draft" });
+  await editor.fill('[\n  1,\n]');
+  const comma = editor.locator(".source-syntax-error");
+  await expect(comma).toHaveText(",");
+  await comma.hover();
+  await expect(page.getByRole("note")).toContainText(
+    "Remove the trailing comma. Line 2, column 4.",
+  );
+  await page.getByRole("button", { name: "Apply source", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Remove the trailing comma.");
+  await editor.fill('[\n  1\n]');
+  await expect(comma).toHaveCount(0);
+  await page.getByRole("button", { name: "Apply source", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

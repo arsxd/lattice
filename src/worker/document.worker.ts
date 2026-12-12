@@ -8,6 +8,7 @@ import {
 import {
   DocumentEngine,
   PAGE_SIZE,
+  pointer,
   type Query,
   type Mutation,
   type Path,
@@ -92,11 +93,16 @@ self.onmessage = (event: MessageEvent) => {
         case "project":
           value = engine.project(args as Query);
           break;
-        case "row-ids":
-          value =
-            engine.project(args.query, undefined, undefined, false, args.spans)
-              .rowIds ?? [];
+        case "delete-rows":
+          engine.deleteRows(args.query, args.selection, args.revision);
           break;
+        case "row-ids": {
+          const { path, rowKeys } = engine.project(
+            args.query, undefined, undefined, false, args.spans,
+          );
+          value = rowKeys?.map((key) => pointer([...path, key])) ?? [];
+          break;
+        }
         case "locate-row": {
           const result = engine.project(
             args.query as Query,

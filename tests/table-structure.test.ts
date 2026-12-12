@@ -28,6 +28,28 @@ describe("spreadsheet row and column operations", () => {
     d.redo();
     expect(d.project(q).rows).toHaveLength(3);
   });
+  it("deletes all selected rows from a filtered, sorted array in one undo step", () => {
+    const original =
+      '[{"rank":3,"label":"target"},{"rank":1,"label":"target"},{"rank":0,"label":"hidden"},{"rank":2,"label":"target"}]';
+    const d = new DocumentEngine(original);
+    const query: Query = {
+      ...q,
+      showIndex: true,
+      search: "target",
+      sort: { column: 1, direction: "ASC" },
+    };
+    expect(d.project(query).rows.map((row) => row.path)).toEqual([[1], [3], [0]]);
+    d.deleteRows(query, {
+      mode: "rows",
+      anchor: { r: 0, c: 0 },
+      end: { r: 1, c: 0 },
+      spans: [[0, 1]],
+    }, d.revision);
+    expect(d.text).toBe('[{"rank":3,"label":"target"},{"rank":0,"label":"hidden"}]');
+    d.undo();
+    expect(d.text).toBe(original);
+    expect(d.project(q).undo).toBe(false);
+  });
   it("adds a column to every record in one undo step without touching numeric tokens", () => {
     const d = new DocumentEngine(input);
     d.mutate({ action: "add-column", path: [], key: 'new "column"' }, 0);

@@ -76,7 +76,7 @@ Hold **Alt** (**Option** on macOS) to reveal action letters. Use these shortcuts
 | Add property / item           | Alt+Y / Alt+I |
 | Reload file                   | Alt+R         |
 
-Shortcuts follow control availability. In an open context menu, release Alt and press the underlined letter, such as **D** to duplicate a row. Use **Shift+E** for Delete in that menu.
+Shortcuts follow control availability. In an open context menu, release Alt and press the underlined letter, such as **D** to duplicate a row. With the row or column menu open, press **Shift+D** to delete. Select rows by their row numbers, then press **Delete** to remove them together. One Undo restores the selected rows.
 
 Paste validates the entire operation before applying it as one undo step. It does not grow the table. It can cross pages within the filtered/sorted table, but requires one adjacent destination and compatible writable cells. Empty pasted text stays empty text in a string cell; in non-string cells, blank paste becomes null. Fill down repeats the top selected value; it does not generate a numeric series. To fill from one cell, select it and drag its bottom-right handle down within the current page. Release to apply the fill as one undo step.
 
@@ -118,7 +118,7 @@ Menus and controls use brief motion. Your system’s Reduce Motion setting disab
 
 ## Review changes
 
-**Review changes** compares the opened/saved baseline on the left with the current editable draft on the right.
+**Review changes** compares the opened/saved baseline on the left with the current version on the right. **Ignore formatting** starts on when Review can compare both versions as JSON. Turn it off to edit exact text or use the restore arrows.
 
 ![Review changes showing the opened and edited JSON side by side, two changed prices and arrows for restoring individual edits](images/review.png)
 

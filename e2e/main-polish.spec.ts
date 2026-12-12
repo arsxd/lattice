@@ -40,32 +40,93 @@ test("source locator marks exact text without selecting it and wrapping leaves J
   );
   await expect(editor).toHaveText(original);
   await expect(page.locator(".source-actions")).toHaveCount(0);
-  const cue = page.locator(".source-cell-arrival");
-  for (let repeat = 0; repeat < 2; repeat++) {
-    await cue.evaluate((element) =>
-      element.getAnimations().forEach((animation) => animation.finish()),
-    );
-    await page.getByRole("button", { name: /^Go to / }).click();
-    await expect
-      .poll(() =>
-        cue.evaluate((element) =>
-          element
-            .getAnimations()
-            .some((animation) => animation.playState === "running"),
-        ),
-      )
-      .toBe(true);
-  }
+  await page.getByRole("button", { name: /^Selected cell/ }).click();
+  await expect(page.locator(".source-cell-location")).toContainText('"Alpha"');
   await expect(editor).toHaveText(original);
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
   await editor.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" ");
-  await expect(page.locator(".source-cell-marker")).not.toHaveCount(0);
+  await expect(page.locator(".source-cell-location")).not.toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Minify", exact: true }),
   ).toBeEnabled();
 });
+test("Source keeps the native context menu for selected text and dismisses its actions on focus loss", async ({ page }) => {
+  await open(page, '[{"name":"Alpha"}]');
+  await page.getByRole("gridcell", { name: "Alpha", exact: true }).click();
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON source draft" });
+  const actions = page.getByRole("group", { name: "Source editor actions" });
+  await editor.press("ControlOrMeta+a");
+  const nativeMenuAllowed = await editor.evaluate((element) =>
+    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+  );
+  expect(nativeMenuAllowed).toBe(true);
+  await expect(actions).toHaveCount(0);
+  await editor.press("Shift+F10");
+  await expect(actions.getByRole("button", { name: "Fold other sections" })).toBeFocused();
+  await page.getByRole("group", { name: "Source actions" }).getByRole("button", { name: "Wrap lines" }).focus();
+  await expect(actions).toHaveCount(0);
+});
+
+test("Source Find navigates matches and keeps Replace behind its toggle", async ({ page }) => {
+  await open(page, '{"a":"Alpha","b":"alphabet","c":"Alpha"}');
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON source draft" });
+  const findButton = page
+    .getByRole("group", { name: "Source actions" })
+    .getByRole("button", { name: "Find", exact: true });
+  await expect(findButton).toHaveAttribute("aria-pressed", "false");
+  await findButton.click();
+  await expect(findButton).toHaveAttribute("aria-pressed", "true");
+  await findButton.click();
+  await expect(findButton).toHaveAttribute("aria-pressed", "false");
+  await editor.press("ControlOrMeta+f");
+  await expect(findButton).toHaveAttribute("aria-pressed", "true");
+  const search = page.getByRole("searchbox", { name: "Find in source" });
+  const replacement = page.getByRole("textbox", { name: "Replace with" });
+  const panel = page.getByRole("group", { name: "Find in Source", exact: true });
+  await expect(search).toBeFocused();
+  await expect(replacement).toBeHidden();
+  await search.fill("alpha");
+  await expect(panel.locator(".find-count")).toHaveText("3 matches");
+  await panel.getByRole("button", { name: "Match whole word" }).click();
+  await expect(panel.locator(".find-count")).toHaveText("2 matches");
+  await panel.getByRole("button", { name: "Next search result" }).click();
+  await expect(editor.locator(".cm-searchMatch-selected")).toHaveText("Alpha");
+  await panel.getByRole("button", { name: "Toggle replacement controls" }).click();
+  await expect(replacement).toBeFocused();
+  await replacement.fill("Beta");
+  await panel.getByRole("button", { name: "Replace all matches" }).click();
+  await expect(editor).toHaveText('{"a":"Beta","b":"alphabet","c":"Beta"}');
+  await replacement.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(findButton).toHaveAttribute("aria-pressed", "false");
+  await expect(editor).toBeFocused();
+});
+
+test("Source Fold all includes nested sections and Unfold all restores them", async ({ page }) => {
+  await open(page, '{\n  "items": [\n    {"name":"Alpha"}\n  ],\n  "details": {\n    "name": "Beta"\n  }\n}');
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON source draft" });
+  const foldAll = page.getByRole("button", { name: "Fold all", exact: true });
+  const unfoldAll = page.getByRole("button", { name: "Unfold all", exact: true });
+  await page.locator('.fold-box[title="Collapse section"]').nth(1).click();
+  await foldAll.click();
+  await expect(editor).not.toContainText("items");
+  await page.locator('.fold-box[title="Expand section"]').click();
+  await expect(editor).toContainText("items");
+  await expect(editor).not.toContainText("Alpha");
+  await expect(editor).not.toContainText("Beta");
+  await expect(page.locator('.fold-box[title="Expand section"]')).toHaveCount(2);
+  await foldAll.click();
+  await unfoldAll.click();
+  await expect(editor).toContainText("Alpha");
+  await expect(editor).toContainText("Beta");
+  await expect(page.getByRole("button", { name: "Apply source", exact: true })).toHaveCount(0);
+});
+
 test("formatting keeps exact tokens, remains undoable and explains blocked navigation", async ({
   page,
 }) => {
