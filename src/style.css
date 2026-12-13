@@ -326,9 +326,28 @@ button[aria-pressed="true"] {
   align-items: center;
   gap: 12px;
   padding: 5px 16px;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
   color: var(--muted);
+}
+.small-screen-notice {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--selection);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.small-screen-notice button {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+@media (max-width: 600px), (max-height: 500px) {
+  .small-screen-notice {
+    display: flex;
+  }
 }
 .pagination button {
   padding: 4px 8px;
@@ -1662,7 +1681,7 @@ select optgroup {
 }
 .freeze-options {
   position: absolute;
-  bottom: calc(100% + 7px);
+  top: calc(100% + 7px);
   left: 0;
   z-index: 12;
   width: 265px;

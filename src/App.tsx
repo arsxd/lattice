@@ -761,6 +761,8 @@ export default function App() {
     [...sessions.current.values()].some(
       (s) => s.id !== activeId && sessionDirty(s),
     );
+  const [smallScreenNoticeDismissed, setSmallScreenNoticeDismissed] =
+    useState(false);
   const { installPrompt, updateStatus, updateBanner } = useOfflineApp(
     sessions.current.size === 0 && !operationBusy && !anyDirty,
   );
@@ -3214,6 +3216,20 @@ export default function App() {
         )}
         <ThemePicker value={theme} onChange={setTheme} />
       </header>
+      {doc && !smallScreenNoticeDismissed && (
+        <div className="small-screen-notice" role="status">
+          <span>
+            Lattice works best on a larger screen. Some tools may be hard to use
+            here.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSmallScreenNoticeDismissed(true)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {error && (
         <div className="message error" role="alert">
           <span>{error}</span>
@@ -3871,6 +3887,170 @@ export default function App() {
               )}
               {mode === "table" && view && (
                 <>
+                  <div
+                    ref={tableToolbar}
+                    className="pagination"
+                    data-show-mnemonics={
+                      shortcutHints === "table" || undefined
+                    }
+                  >
+                    <div className="table-actions">
+                      {((query.records && view.recordsAvailable) ||
+                        view.total === 0) &&
+                      (view.kind === "object" || view.kind === "array") ? (
+                        <>
+                          <button
+                            disabled={busy || columnName !== null}
+                            onClick={() => void addRow()}
+                            aria-label="Add row"
+                            aria-keyshortcuts="Alt+A"
+                            data-table-mnemonic="A"
+                          >
+                            <MnemonicLabel label="Add row" letter="A" />
+                          </button>
+                          <button
+                            disabled={
+                              busy || view.total === 0 || columnName !== null
+                            }
+                            onClick={() => {
+                              setColumnName("");
+                              setColumnError("");
+                            }}
+                            aria-label="Add column"
+                            aria-keyshortcuts="Alt+C"
+                            data-table-mnemonic="C"
+                          >
+                            <MnemonicLabel label="Add column" letter="C" />
+                          </button>
+                        </>
+                      ) : (
+                        (view.kind === "object" || view.kind === "array") && (
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              setEditError("");
+                              setEditing({
+                                action: "insert",
+                                path: view.path,
+                                revision: view.revision,
+                                kind: "string",
+                                value: "",
+                                key: "",
+                                parentKind: view.kind,
+                              });
+                            }}
+                            aria-label={
+                              view.kind === "object"
+                                ? "Add property"
+                                : "Add item"
+                            }
+                            aria-keyshortcuts={
+                              view.kind === "object" ? "Alt+Y" : "Alt+I"
+                            }
+                            data-table-mnemonic={
+                              view.kind === "object" ? "Y" : "I"
+                            }
+                          >
+                            {view.kind === "object" ? (
+                              <MnemonicLabel
+                                label="Add property"
+                                letter="Y"
+                              />
+                            ) : (
+                              <MnemonicLabel label="Add item" letter="I" />
+                            )}
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    <button
+                      aria-pressed={wrapText}
+                      aria-label="Wrap text"
+                      aria-keyshortcuts="Alt+W"
+                      data-table-mnemonic="W"
+                      onClick={() => setWrapText(!wrapText)}
+                      title="Wrap long or multiline values. Short rows stay compact. Drag a row number’s bottom edge to adjust height."
+                    >
+                      <MnemonicLabel label="Wrap text" letter="W" />
+                    </button>
+                    <FreezeMenu
+                      rows={frozen.rows}
+                      columns={frozen.columns}
+                      selection={activeCell}
+                      rangeSelection={sheetSelection}
+                      pageOffset={view.page * 500}
+                      pageRowCount={view.rows.length}
+                      disabled={busy || !view.rows.length}
+                      paused={freezePaused}
+                      onChange={changeFreeze}
+                    />
+                    <div className="spacer" />
+                    {view.pages > 1 && (
+                      <>
+                        <button
+                          disabled={busy || view.page === 0}
+                          onClick={() =>
+                            changeQuery({ ...query, page: view.page - 1 })
+                          }
+                        >
+                          Previous
+                        </button>
+                        <span>
+                          Page {view.page + 1} / {view.pages}
+                        </span>
+                        <button
+                          disabled={busy || view.page + 1 >= view.pages}
+                          onClick={() =>
+                            changeQuery({ ...query, page: view.page + 1 })
+                          }
+                        >
+                          Next
+                        </button>
+                      </>
+                    )}
+                    <FindBar
+                      id="find"
+                      value={findDraft}
+                      onChange={setFindDraft}
+                      disabled={busy}
+                      count={view.searchMatchCount ?? 0}
+                      headerCount={view.searchHeaderMatches?.length}
+                      index={view.searchIndex}
+                      caseSensitive={!!query.searchCaseSensitive}
+                      wholeWord={!!query.searchWholeWord}
+                      onCase={() =>
+                        changeQuery({
+                          ...query,
+                          search: findDraft,
+                          searchCaseSensitive: !query.searchCaseSensitive,
+                          searchResult: undefined,
+                          page: 0,
+                        })
+                      }
+                      onWord={() =>
+                        changeQuery({
+                          ...query,
+                          search: findDraft,
+                          searchWholeWord: !query.searchWholeWord,
+                          searchResult: undefined,
+                          page: 0,
+                        })
+                      }
+                      onNavigate={(direction) => {
+                        const count = view.searchMatchCount ?? 0;
+                        if (!count || busy || findDraft !== query.search)
+                          return;
+                        const index =
+                          view.searchIndex === undefined
+                            ? direction > 0
+                              ? 0
+                              : count - 1
+                            : (view.searchIndex + direction + count) % count;
+                        changeQuery({ ...query, searchResult: index });
+                      }}
+                    />
+                  </div>
                   {selection &&
                   activeCell &&
                   singleCellSelected &&
@@ -4300,170 +4480,6 @@ export default function App() {
                           : "This container is empty. Add a property or item to begin."}
                       </div>
                     )}
-                    <div
-                      ref={tableToolbar}
-                      className="pagination"
-                      data-show-mnemonics={
-                        shortcutHints === "table" || undefined
-                      }
-                    >
-                      <div className="table-actions">
-                        {((query.records && view.recordsAvailable) ||
-                          view.total === 0) &&
-                        (view.kind === "object" || view.kind === "array") ? (
-                          <>
-                            <button
-                              disabled={busy || columnName !== null}
-                              onClick={() => void addRow()}
-                              aria-label="Add row"
-                              aria-keyshortcuts="Alt+A"
-                              data-table-mnemonic="A"
-                            >
-                              <MnemonicLabel label="Add row" letter="A" />
-                            </button>
-                            <button
-                              disabled={
-                                busy || view.total === 0 || columnName !== null
-                              }
-                              onClick={() => {
-                                setColumnName("");
-                                setColumnError("");
-                              }}
-                              aria-label="Add column"
-                              aria-keyshortcuts="Alt+C"
-                              data-table-mnemonic="C"
-                            >
-                              <MnemonicLabel label="Add column" letter="C" />
-                            </button>
-                          </>
-                        ) : (
-                          (view.kind === "object" || view.kind === "array") && (
-                            <button
-                              disabled={busy}
-                              onClick={() => {
-                                setEditError("");
-                                setEditing({
-                                  action: "insert",
-                                  path: view.path,
-                                  revision: view.revision,
-                                  kind: "string",
-                                  value: "",
-                                  key: "",
-                                  parentKind: view.kind,
-                                });
-                              }}
-                              aria-label={
-                                view.kind === "object"
-                                  ? "Add property"
-                                  : "Add item"
-                              }
-                              aria-keyshortcuts={
-                                view.kind === "object" ? "Alt+Y" : "Alt+I"
-                              }
-                              data-table-mnemonic={
-                                view.kind === "object" ? "Y" : "I"
-                              }
-                            >
-                              {view.kind === "object" ? (
-                                <MnemonicLabel
-                                  label="Add property"
-                                  letter="Y"
-                                />
-                              ) : (
-                                <MnemonicLabel label="Add item" letter="I" />
-                              )}
-                            </button>
-                          )
-                        )}
-                      </div>
-
-                      <button
-                        aria-pressed={wrapText}
-                        aria-label="Wrap text"
-                        aria-keyshortcuts="Alt+W"
-                        data-table-mnemonic="W"
-                        onClick={() => setWrapText(!wrapText)}
-                        title="Wrap long or multiline values. Short rows stay compact. Drag a row number’s bottom edge to adjust height."
-                      >
-                        <MnemonicLabel label="Wrap text" letter="W" />
-                      </button>
-                      <FreezeMenu
-                        rows={frozen.rows}
-                        columns={frozen.columns}
-                        selection={activeCell}
-                        rangeSelection={sheetSelection}
-                        pageOffset={view.page * 500}
-                        pageRowCount={view.rows.length}
-                        disabled={busy || !view.rows.length}
-                        paused={freezePaused}
-                        onChange={changeFreeze}
-                      />
-                      <div className="spacer" />
-                      {view.pages > 1 && (
-                        <>
-                          <button
-                            disabled={busy || view.page === 0}
-                            onClick={() =>
-                              changeQuery({ ...query, page: view.page - 1 })
-                            }
-                          >
-                            Previous
-                          </button>
-                          <span>
-                            Page {view.page + 1} / {view.pages}
-                          </span>
-                          <button
-                            disabled={busy || view.page + 1 >= view.pages}
-                            onClick={() =>
-                              changeQuery({ ...query, page: view.page + 1 })
-                            }
-                          >
-                            Next
-                          </button>
-                        </>
-                      )}
-                      <FindBar
-                        id="find"
-                        value={findDraft}
-                        onChange={setFindDraft}
-                        disabled={busy}
-                        count={view.searchMatchCount ?? 0}
-                        headerCount={view.searchHeaderMatches?.length}
-                        index={view.searchIndex}
-                        caseSensitive={!!query.searchCaseSensitive}
-                        wholeWord={!!query.searchWholeWord}
-                        onCase={() =>
-                          changeQuery({
-                            ...query,
-                            search: findDraft,
-                            searchCaseSensitive: !query.searchCaseSensitive,
-                            searchResult: undefined,
-                            page: 0,
-                          })
-                        }
-                        onWord={() =>
-                          changeQuery({
-                            ...query,
-                            search: findDraft,
-                            searchWholeWord: !query.searchWholeWord,
-                            searchResult: undefined,
-                            page: 0,
-                          })
-                        }
-                        onNavigate={(direction) => {
-                          const count = view.searchMatchCount ?? 0;
-                          if (!count || busy || findDraft !== query.search)
-                            return;
-                          const index =
-                            view.searchIndex === undefined
-                              ? direction > 0
-                                ? 0
-                                : count - 1
-                              : (view.searchIndex + direction + count) % count;
-                          changeQuery({ ...query, searchResult: index });
-                        }}
-                      />
-                    </div>
                   </>
                 </>
               )}
