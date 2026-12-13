@@ -6,6 +6,8 @@ interface HomeScreenProps {
   onOpen: () => void;
   onNew: () => void;
   onSample: () => void;
+  onCompare: () => void;
+  onMerge: () => void;
   busy: boolean;
   installPrompt: ReactNode;
   updateStatus: ReactNode;
@@ -17,6 +19,8 @@ export function HomeScreen({
   onOpen,
   onNew,
   onSample,
+  onCompare,
+  onMerge,
   busy,
   installPrompt,
   updateStatus,
@@ -41,6 +45,12 @@ export function HomeScreen({
       <div className="home-screen-actions">
         <button disabled={busy} onClick={onNew}>
           New document
+        </button>
+        <button disabled={busy} onClick={onCompare}>
+          Compare JSON
+        </button>
+        <button disabled={busy} onClick={onMerge}>
+          Merge JSON
         </button>
         <button className="text-button" disabled={busy} onClick={onSample}>
           Try sample

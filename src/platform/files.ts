@@ -1,7 +1,8 @@
 import { readPickerHandle, rememberPickerHandle } from "./pickerMemory";
-type BrowserHandle = {
-  name: string;
-  getFile(): Promise<File>;
+type BrowserHandle = Pick<
+  FileSystemFileHandle,
+  "kind" | "name" | "getFile" | "isSameEntry"
+> & {
   createWritable(): Promise<{
     write(data: string): Promise<void>;
     close(): Promise<void>;
@@ -22,6 +23,7 @@ void readPickerHandle().then((handle) => {
   )
     lastOpenHandle = handle as BrowserHandle;
 });
+export const browserOpen = typeof pickers.showOpenFilePicker === "function";
 export const browserSave = typeof pickers.showSaveFilePicker === "function";
 export type Opened = {
   reviewUnavailable?: boolean;
@@ -117,16 +119,35 @@ export async function droppedJsonFile(
 export async function prepareBrowserSave(
   doc: Opened,
   as: boolean,
+  separateCopy = false,
 ): Promise<Opened | null> {
-  if (!browserSave || (!as && doc.handle)) return doc;
+  const suggestedName = separateCopy
+    ? `${doc.name.replace(/\.json$/i, "")}-edited.json`
+    : doc.name;
+  if (!browserSave)
+    return separateCopy
+      ? { ...doc, name: suggestedName, handle: undefined }
+      : doc;
+  if (!as && doc.handle) return doc;
   try {
     const handle = await pickers.showSaveFilePicker!({
       id: "lattice-save-json",
-      suggestedName: doc.name,
+      suggestedName,
       types: [
         { description: "JSON", accept: { "application/json": [".json"] } },
       ],
     });
+    if (separateCopy && doc.handle) {
+      const sameFile =
+        handle === doc.handle ||
+        (typeof handle.isSameEntry === "function"
+          ? await handle.isSameEntry(doc.handle)
+          : handle.name === doc.handle.name);
+      if (sameFile)
+        throw new Error(
+          "Choose a different file for Save as. The original file was not changed.",
+        );
+    }
     return {
       ...doc,
       name: handle.name,
@@ -218,6 +239,14 @@ export async function openFile(): Promise<Opened | null> {
     }
   });
 }
+export class SaveConflictError extends Error {
+  constructor(readonly diskText: string) {
+    super(
+      "The file changed in another editor. Review the latest version before saving.",
+    );
+  }
+}
+
 export async function saveFile(
   doc: Opened,
   text: string,
@@ -228,16 +257,12 @@ export async function saveFile(
   confirmed?: boolean;
 } | null> {
   if (doc.handle) {
-    if ((await readBrowserFile(doc.handle)) !== doc.diskText)
-      throw new Error(
-        "The file changed in another editor. Reopen it or use Save as to keep your edits separately.",
-      );
+    const disk = await readBrowserFile(doc.handle);
+    if (disk !== doc.diskText) throw new SaveConflictError(disk);
     const stream = await doc.handle.createWritable();
     try {
-      if ((await readBrowserFile(doc.handle)) !== doc.diskText)
-        throw new Error(
-          "The file changed before saving. Reopen it or use Save as.",
-        );
+      const latest = await readBrowserFile(doc.handle);
+      if (latest !== doc.diskText) throw new SaveConflictError(latest);
       await stream.write(text);
       await stream.close();
     } catch (e) {

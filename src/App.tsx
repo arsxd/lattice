@@ -1,5 +1,5 @@
 import { ReloadReview, type ReloadComparison } from "./workspace/ReloadReview";
-import { suggestReloadMerge } from "./workspace/reloadMerge";
+import { planReloadMerge, suggestReloadMerge } from "./workspace/reloadMerge";
 import { SourceFormatButton } from "./editor/SourceFormatButton";
 import { FileLocation } from "./workspace/FileLocation";
 import { ActiveFilters, columnFilterSummaries } from "./grid/ActiveFilters";
@@ -17,6 +17,8 @@ import { validateSourceDraft } from "./editor/sourceValidation";
 import type { Diagnostic } from "./document/engine";
 import { JsonProblem } from "./editor/JsonProblem";
 import { HomeScreen } from "./HomeScreen";
+import { CompareFiles } from "./workspace/CompareFiles";
+import { MergeFiles } from "./workspace/MergeFiles";
 import { contentColumnWidths, createTextMeasurer } from "./grid/columnSizing";
 import { compactJson } from "./document/compactJson";
 import {
@@ -88,6 +90,7 @@ import {
   reloadFile,
   openFile,
   saveFile,
+  SaveConflictError,
   type Opened,
 } from "./platform/files";
 import { describeFileError, type FileAction } from "./platform/fileErrors";
@@ -176,6 +179,12 @@ const singleCell = (selection: SheetSelection | null) =>
   selection?.mode === "cells" &&
   selection.anchor.r === selection.end.r &&
   selection.anchor.c === selection.end.c;
+const RELOAD_NOTICE = {
+  reloaded: "File reloaded.",
+  merged: "Merged in this tab. Save to update the file.",
+  unchanged: "The file on disk hasn’t changed.",
+};
+
 export default function App() {
   const [sourceWrapLines, setSourceWrapLines] = useState(false);
   const [sourceAllFolded, setSourceAllFolded] = useState(false);
@@ -187,13 +196,20 @@ export default function App() {
   const sourceFormatter = useRef<
     ((action: "pretty" | "compact" | "minify") => Promise<void>) | null
   >(null);
+  type FileReviewChoice = string | { copy: Promise<Opened | null> } | null;
   const [reloadComparison, setReloadComparison] = useState<ReloadComparison | null>(null);
-  const reloadReviewResolve = useRef<((text: string | null) => void) | null>(null);
-  function answerReload(text: string | null) {
+  const reloadReviewResolve = useRef<((choice: FileReviewChoice) => void) | null>(null);
+  function reviewFile(comparison: ReloadComparison) {
+    return new Promise<FileReviewChoice>((resolve) => {
+      reloadReviewResolve.current = resolve;
+      setReloadComparison(comparison);
+    });
+  }
+  function answerReload(choice: FileReviewChoice) {
     const resolve = reloadReviewResolve.current;
     reloadReviewResolve.current = null;
     setReloadComparison(null);
-    resolve?.(text);
+    resolve?.(choice);
   }
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [discardContext, setDiscardContext] = useState("");
@@ -235,6 +251,8 @@ export default function App() {
   const [findDraft, setFindDraft] = useState(initialQuery.search);
   const [operationBusy, setBusy] = useState(false);
   const [openingFile, setOpeningFile] = useState(false);
+  const [comparingFiles, setComparingFiles] = useState(false);
+  const [mergingFiles, setMergingFiles] = useState(false);
   // The latest view and selection, for async code that outlives a render.
   const shown = useRef<{
     view: Projection | null;
@@ -577,16 +595,18 @@ export default function App() {
   const [truncatedSheets, setTruncatedSheets] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const reloadNoticeVisible = notice === "File reloaded.";
+  const reloadNoticeVisible =
+    notice === RELOAD_NOTICE.reloaded ||
+    notice === RELOAD_NOTICE.merged ||
+    notice === RELOAD_NOTICE.unchanged;
   useEffect(() => {
     if (!reloadNoticeVisible) return;
     const timer = setTimeout(
-      () =>
-        setNotice((current) => (current === "File reloaded." ? "" : current)),
+      () => setNotice((current) => (current === notice ? "" : current)),
       3500,
     );
     return () => clearTimeout(timer);
-  }, [reloadNoticeVisible]);
+  }, [notice, reloadNoticeVisible]);
   const [sheetSelection, setSheetSelection] = useState<SheetSelection | null>(
     null,
   );
@@ -945,8 +965,17 @@ export default function App() {
       throw e;
     }
   }
-  async function load(opened: Opened, path: Path = []) {
+  async function load(opened: Opened, path: Path = [], unsaved = false) {
     const next = await prepare(opened, path);
+    if (unsaved) {
+      try {
+        await next.client.call("saved", { text: "\u0000unsaved" });
+        next.view = await next.client.call<Projection>("project", next.query);
+      } catch (error) {
+        next.client.dispose();
+        throw error;
+      }
+    }
     remember();
     sessions.current.set(next.id, next);
     activate(next);
@@ -1024,7 +1053,7 @@ export default function App() {
         opened.text === doc.text &&
         opened.name === doc.name
       ) {
-        setNotice("The file on disk hasn’t changed.");
+        setNotice(RELOAD_NOTICE.unchanged);
         return;
       }
 
@@ -1039,21 +1068,20 @@ export default function App() {
           : current.text;
       const hasLocalEdits =
         local !== opened.text && (!!doc.reviewUnavailable || local !== doc.text);
-      const merged =
+      const plan =
         hasLocalEdits && !doc.reviewUnavailable && opened.name === doc.name
-          ? suggestReloadMerge(doc.text, local, opened.text)
+          ? planReloadMerge(doc.text, local, opened.text)
           : undefined;
-      const chosen = await new Promise<string | null>((resolve) => {
-        reloadReviewResolve.current = resolve;
-        setReloadComparison({
-          name: opened.name,
-          local: local === opened.text && !doc.reviewUnavailable ? doc.text : local,
-          disk: opened.text,
-          hasLocalEdits,
-          merged,
-        });
+      const merged = suggestReloadMerge(plan);
+      const chosen = await reviewFile({
+        name: opened.name,
+        local: local === opened.text && !doc.reviewUnavailable ? doc.text : local,
+        disk: opened.text,
+        hasLocalEdits,
+        merged,
+        plan,
       });
-      if (chosen === null) return;
+      if (typeof chosen !== "string") return;
       if (opened.handle && (await reloadFile(opened))?.text !== opened.text)
         throw new Error(
           "The file changed again during review. Reload it again to compare the latest version.",
@@ -1166,8 +1194,8 @@ export default function App() {
         );
         setNotice(
           chosen === opened.text
-            ? "File reloaded."
-            : "Merge applied to this tab. Save to keep it.",
+            ? RELOAD_NOTICE.reloaded
+            : RELOAD_NOTICE.merged,
         );
       } finally {
         if (!adopted) {
@@ -1178,29 +1206,84 @@ export default function App() {
   }
   async function save(as = false) {
     await run(async () => {
-      if (!doc || !client.current || !view) return;
+      const worker = client.current;
+      if (!doc || !worker || !view) return;
       if (sourceDirty)
         throw new Error("Apply or discard the editor draft before saving.");
       if (view.diagnostics.length)
         throw new Error("Repair the JSON errors before saving.");
-      const target = await prepareBrowserSave(doc, as);
+
+      let target = await prepareBrowserSave(doc, as);
       if (!target) return;
-      const { text } = await client.current.call<{
-        text: string;
-        revision: number;
-      }>("text");
-      const saved = await saveFile(target, text);
-      if (saved) {
-        if (saved.confirmed) {
-          setDoc({ ...doc, ...saved, text, reviewUnavailable: false });
-          if (mode === "review") setReview({ before: text, after: text });
-          await client.current.call("saved", { text });
-          await refresh();
-          setNotice("Saved.");
-        } else
-          setNotice(
-            "Download requested. Browser mode cannot confirm the file was saved. Unsaved state is retained.",
-          );
+      const current = await worker.call<{ text: string; revision: number }>("text");
+      const originalDraft = latestSourceDraft.current.text;
+      let text = current.text;
+      let allowReview = !as && !!doc.handle;
+      let changedAgain = false;
+      let saved: Awaited<ReturnType<typeof saveFile>>;
+      for (;;) {
+        if (latestSourceDraft.current.text !== originalDraft)
+          throw new Error("The editor draft changed. Apply or discard it before saving.");
+        try {
+          saved = await saveFile(target, text);
+          break;
+        } catch (error) {
+          if (!(error instanceof SaveConflictError) || !allowReview) throw error;
+          const disk = error.diskText;
+          const plan = doc.reviewUnavailable
+            ? undefined
+            : planReloadMerge(doc.diskText ?? doc.text, current.text, disk);
+          const choice = await reviewFile({
+            action: "save",
+            name: target.name,
+            local: current.text,
+            disk,
+            hasLocalEdits: current.text !== (doc.diskText ?? doc.text),
+            plan,
+            merged: suggestReloadMerge(plan),
+            changedAgain,
+          });
+          if (choice === null) return;
+          if (typeof choice === "string") {
+            target = { ...target, diskText: disk };
+            text = choice;
+            changedAgain = true;
+          } else {
+            target = await choice.copy;
+            if (!target) return;
+            text = current.text;
+            allowReview = false;
+          }
+        }
+      }
+
+      if (!saved) return;
+      if (saved.confirmed) {
+        const draftChanged = latestSourceDraft.current.text !== originalDraft;
+        if (text !== current.text && !draftChanged) {
+          await worker.call("review-apply", { text, revision: current.revision });
+          setSelection(null);
+          setSheetSelection(null);
+        }
+        setDoc({ ...doc, ...saved, text, reviewUnavailable: false });
+        await worker.call("saved", { text });
+        const refreshed = await refresh();
+        if (refreshed && pointer(refreshed.path) !== pointer(query.path))
+          setQuery({ ...query, path: refreshed.path, page: refreshed.page });
+        if (!draftChanged && text !== current.text && mode === "source")
+          await showSource(sourceScope?.path ?? []);
+        if (mode === "review") {
+          const actual = await worker.call<{ text: string; revision: number }>("text");
+          setReview({ before: text, after: actual.text });
+          if (!draftChanged) setSource(actual.text);
+          setSourceBase(actual.text);
+          setSourceRevision(actual.revision);
+        }
+        setNotice(draftChanged ? "Saved. Newer edits are still in this tab." : "Saved.");
+      } else {
+        setNotice(
+          "Download requested. Browser mode cannot confirm the file was saved. Unsaved state is retained.",
+        );
       }
     }, "save");
   }
@@ -2544,7 +2627,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (reloadReviewResolve.current) return;
+      if (reloadReviewResolve.current || comparingFiles || mergingFiles) return;
       if (discardPrompt) {
         if (e.key === "Escape") answerDiscard(false);
         return;
@@ -3221,6 +3304,8 @@ export default function App() {
           <HomeScreen
             webClient
             busy={busy}
+            onCompare={() => setComparingFiles(true)}
+            onMerge={() => setMergingFiles(true)}
             onOpen={() => void open()}
             onNew={() =>
               void run(() => load({ name: "untitled.json", text: "{}\n" }))
@@ -4885,11 +4970,23 @@ export default function App() {
           </footer>
         </>
       )}
+      {comparingFiles && <CompareFiles dark={dark} onClose={() => setComparingFiles(false)} />}
+      {mergingFiles && (
+        <MergeFiles
+          dark={dark}
+          onClose={() => setMergingFiles(false)}
+          onOpenResult={async (text) => {
+            await load({ name: "merged.json", text }, [], true);
+            setMergingFiles(false);
+          }}
+        />
+      )}
       {reloadComparison && (
         <ReloadReview
           comparison={reloadComparison}
           dark={dark}
           onResolve={answerReload}
+          onSaveAs={doc ? () => answerReload({ copy: prepareBrowserSave(doc, true, true) }) : undefined}
         />
       )}
       {discardPrompt && (
@@ -5064,7 +5161,7 @@ export default function App() {
   );
   return (
     <FileDropZone
-      blocked={busy || !!inline || !!editing || discardPrompt}
+      blocked={busy || comparingFiles || mergingFiles || !!inline || !!editing || discardPrompt}
       onBlocked={() =>
         setNotice(
           "Finish the current edit or operation before opening dropped files.",

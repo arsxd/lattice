@@ -1,9 +1,18 @@
+import { createPortal } from "react-dom";
 import { editorTheme } from "./editorTheme";
 import { compareReviewText } from "./reviewComparison";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReviewFormatWorker from "./reviewFormat.worker?worker&inline";
 import type { PreparedReview } from "./reviewFormat";
-import { MergeView, uncollapseUnchanged } from "@codemirror/merge";
+import { MergeView, presentableDiff } from "@codemirror/merge";
+import {
+  diffContextLines,
+  diffEditorLayout,
+  jumpToDiffRegion,
+  mergeChoiceContextLines,
+  pinDiffPositions,
+  useDiffContext,
+} from "./diffContext";
 import {
   Compartment,
   EditorState,
@@ -27,7 +36,13 @@ import {
   sourceLineSeparator,
   sourceDocumentText,
   sourceRestoreChange,
+  sourceOffsetMapper,
 } from "./sourceText";
+import {
+  setSourceChoices,
+  sourceChoiceGutter,
+  type SourceChoice,
+} from "./sourceChoices";
 const restoreScope = StateEffect.define<{ from: number; to: number } | null>();
 const restoreScopeDecorations = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -60,12 +75,27 @@ const restoreScopeDecorations = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
+export type SourceContext = {
+  left?: { from: number; to: number };
+  right?: { from: number; to: number };
+  reveal?: "left" | "right";
+  visible: boolean;
+};
+
 type ReviewProps = {
+  sourceContext?: SourceContext;
+  sourceChoices?: Record<"left" | "right", readonly SourceChoice[]>;
   dark: boolean;
   readOnly?: boolean;
   beforeLabel?: string;
   afterLabel?: string;
   applyUnchangedDraft?: boolean;
+  applyTarget?: HTMLElement | null;
+  applyLabel?: string;
+  compact?: boolean;
+  hideFormatSwitch?: boolean;
+  startInExactText?: boolean;
+  onFormattingUnavailable?: () => void;
   before: string;
   after: string;
   initialDraft?: string;
@@ -76,12 +106,17 @@ type ReviewProps = {
 
 export default function ReviewDiff(props: ReviewProps) {
   const { before, after } = props;
+  const showSource = !!props.sourceContext;
   const [draft, setDraft] = useState(props.initialDraft ?? after);
   const [mode, setMode] = useState<"pending" | "json" | "text">(
-    props.applyUnchangedDraft || (props.initialDraft ?? after) !== after
+    showSource ||
+      props.startInExactText ||
+      (props.initialDraft ?? after) !== after
       ? "text"
       : "pending",
   );
+  const onFormattingUnavailable = useRef(props.onFormattingUnavailable);
+  onFormattingUnavailable.current = props.onFormattingUnavailable;
   const exactSwitch = useRef<HTMLButtonElement>(null);
   const previewSwitch = useRef<HTMLButtonElement>(null);
   const focusSwitch = useRef(false);
@@ -98,21 +133,19 @@ export default function ReviewDiff(props: ReviewProps) {
     setDraft(after);
   }, [after]);
   useEffect(() => {
+    if (showSource) return;
     let worker: Worker | undefined;
     let active = true;
     const finish = (result: PreparedReview | null) => {
       worker?.terminate();
       if (!active) return;
       setPrepared({ before, draft, result });
+      if (!result) onFormattingUnavailable.current?.();
       setMode((current) =>
         current === "pending" ? (result ? "json" : "text") : current,
       );
     };
     const timer = window.setTimeout(() => {
-      if (before === draft) {
-        finish(null);
-        return;
-      }
       worker = new ReviewFormatWorker();
       worker.onmessage = ({ data }: MessageEvent<PreparedReview | null>) =>
         finish(data);
@@ -124,7 +157,7 @@ export default function ReviewDiff(props: ReviewProps) {
       clearTimeout(timer);
       worker?.terminate();
     };
-  }, [before, draft]);
+  }, [showSource, before, draft]);
   const current = prepared?.before === before && prepared.draft === draft;
   const preview = current ? prepared.result : null;
   const exactText = mode === "text" || (mode === "json" && current && !preview);
@@ -134,6 +167,11 @@ export default function ReviewDiff(props: ReviewProps) {
     control?.focus();
     focusSwitch.current = false;
   }, [exactText]);
+  function switchFormat(checked: boolean) {
+    focusSwitch.current = true;
+    setTextOpened(true);
+    setMode(checked ? "text" : "json");
+  }
   const formatSwitch = (checked: boolean) => (
     <button
       ref={checked ? previewSwitch : exactSwitch}
@@ -149,11 +187,7 @@ export default function ReviewDiff(props: ReviewProps) {
             ? "Turn off to edit exact text or restore changes"
             : "Compare JSON values while ignoring whitespace outside strings"
       }
-      onClick={() => {
-        focusSwitch.current = true;
-        setTextOpened(true);
-        setMode(checked ? "text" : "json");
-      }}
+      onClick={() => switchFormat(checked)}
     >
       Ignore formatting
     </button>
@@ -163,6 +197,11 @@ export default function ReviewDiff(props: ReviewProps) {
       {(mode === "pending" || (mode === "json" && !current)) && (
         <p className="diff-preparing" role="status">
           Preparing comparison…
+        </p>
+      )}
+      {props.hideFormatSwitch && exactText && (
+        <p className="diff-preparing" role="status">
+          Formatting comparison is unavailable. Showing exact text.
         </p>
       )}
       {(textOpened || exactText) && (
@@ -175,7 +214,9 @@ export default function ReviewDiff(props: ReviewProps) {
             setDraft(next);
             props.onChange?.(next);
           }}
-          controls={formatSwitch(false)}
+          controls={
+            showSource || props.hideFormatSwitch ? null : formatSwitch(false)
+          }
         />
       )}
       {mode === "json" && preview && (
@@ -184,10 +225,24 @@ export default function ReviewDiff(props: ReviewProps) {
           after={preview.after}
           dark={props.dark}
           beforeLabel={props.beforeLabel}
-          afterLabel={props.afterLabel}
+          afterLabel={
+            props.applyUnchangedDraft ? "Result preview" : props.afterLabel
+          }
           preview
+          compact={props.compact}
           formattingOnly={before !== draft && preview.before === preview.after}
-          controls={formatSwitch(true)}
+          controls={
+            props.hideFormatSwitch ? null : (
+              <>
+                {formatSwitch(true)}
+                {props.applyUnchangedDraft && (
+                  <button onClick={() => switchFormat(true)}>
+                    Edit result
+                  </button>
+                )}
+              </>
+            )
+          }
         />
       )}
     </>
@@ -207,9 +262,14 @@ function ComparisonView({
   beforeLabel = "Saved / opened",
   afterLabel,
   applyUnchangedDraft = false,
+  applyTarget,
+  applyLabel,
+  compact = false,
   preview = false,
   formattingOnly = false,
   controls,
+  sourceContext,
+  sourceChoices,
 }: ReviewProps & {
   hidden?: boolean;
   preview?: boolean;
@@ -237,47 +297,23 @@ function ComparisonView({
   const baselineSeparator = useRef(new Compartment());
   const [comparisonLimited, setComparisonLimited] = useState(false);
   const [count, setCount] = useState(0);
-  const [collapsed, setCollapsed] = useState(true);
-  const [manuallyExpanded, setManuallyExpanded] = useState(false);
   const [active, setActive] = useState(-1);
+  const showSource = sourceContext !== undefined;
+  const leftOffset = useMemo(
+    () => sourceOffsetMapper(showSource ? before : ""),
+    [before, showSource],
+  );
+  const rightOffset = useMemo(
+    () => sourceOffsetMapper(showSource ? after : ""),
+    [after, showSource],
+  );
+  const foldLines = showSource ? mergeChoiceContextLines : diffContextLines;
+  const context = useDiffContext(merge, comparisonLimited, foldLines);
   function jump(direction: number) {
     const view = merge.current;
-    if (!view || !count) return;
-    const index =
-      active < 0
-        ? direction > 0
-          ? 0
-          : count - 1
-        : (active + direction + count) % count;
-    const chunk = view.chunks[index];
-    if (!chunk) return;
-    const first = chunk.changes[0];
-    const last = chunk.changes.at(-1);
-    for (const [editor, from, to] of [
-      [
-        view.a,
-        chunk.fromA + (first?.fromA ?? 0),
-        chunk.fromA + (last?.toA ?? 0),
-      ],
-      [
-        view.b,
-        chunk.fromB + (first?.fromB ?? 0),
-        chunk.fromB + (last?.toB ?? 0),
-      ],
-    ] as const) {
-      const start = Math.max(0, Math.min(from, editor.state.doc.length)),
-        end = Math.max(start, Math.min(to, editor.state.doc.length));
-      editor.dispatch({
-        // The selection head controls the active line; keep it on the change.
-        selection: { anchor: end, head: start },
-        effects: EditorView.scrollIntoView(start, { y: "center" }),
-      });
-    }
-    const removedOnly = chunk.changes.every(
-      (change) => change.fromB === change.toB,
-    );
-    (removedOnly ? view.a : view.b).focus();
-    setActive(index);
+    if (!view) return;
+    const index = jumpToDiffRegion(view, active, direction);
+    if (index !== undefined) setActive(index);
   }
   useEffect(() => {
     for (const editor of [merge.current?.a, merge.current?.b])
@@ -288,27 +324,15 @@ function ComparisonView({
   useEffect(() => {
     if (!parent.current) return;
     const extensions = [
+      ...(showSource ? sourceChoiceGutter : []),
       lineNumbers(),
       appearance.current.of(editorTheme(dark)),
       drawSelection(),
       restoreScopeDecorations,
       highlightActiveLine(),
-      EditorView.updateListener.of((update) => {
-        if (
-          update.transactions.some((transaction) =>
-            transaction.effects.some((effect) =>
-              effect.is(uncollapseUnchanged),
-            ),
-          )
-        )
-          setManuallyExpanded(true);
-      }),
+      context.observe,
       json(),
-      EditorView.theme({
-        "&": { fontSize: "13px" },
-        ".cm-scroller": { fontFamily: "ui-monospace, Consolas, monospace" },
-        ".cm-gutters": { background: "var(--chrome)", color: "var(--muted)" },
-      }),
+      diffEditorLayout,
     ];
     const view = new MergeView({
       parent: parent.current,
@@ -322,7 +346,7 @@ function ComparisonView({
             EditorState.lineSeparator.of(sourceLineSeparator(before)),
           ),
           EditorView.contentAttributes.of({
-            "aria-label": "Saved version",
+            "aria-label": compact ? beforeLabel : "Saved version",
             role: "textbox",
             "aria-readonly": "true",
             "aria-multiline": "true",
@@ -360,9 +384,12 @@ function ComparisonView({
             }
           }),
           EditorView.contentAttributes.of({
-            "aria-label": preview || readOnly
-              ? "Current JSON changes"
-              : "Current JSON draft",
+            "aria-label":
+              compact && afterLabel
+                ? afterLabel
+                : preview || readOnly
+                  ? "Current JSON changes"
+                  : "Current JSON draft",
             ...(preview || readOnly
               ? {
                   role: "textbox",
@@ -379,10 +406,14 @@ function ComparisonView({
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = "→";
-        button.title = "Restore this change from saved version (undoable)";
+        button.title = compact
+          ? "Use this change from the file"
+          : "Restore this change from saved version (undoable)";
         button.setAttribute(
           "aria-label",
-          "Restore this changed region from saved version into draft",
+          compact
+            ? "Copy this change from the file to the result"
+            : "Restore this changed region from saved version into draft",
         );
         const preview = (show: boolean) => {
           const view = merge.current;
@@ -403,6 +434,9 @@ function ComparisonView({
         button.addEventListener("mouseleave", () => preview(false));
         button.addEventListener("focus", () => preview(true));
         button.addEventListener("blur", () => preview(false));
+        button.addEventListener("mousedown", (event) =>
+          event.stopPropagation(),
+        );
         button.addEventListener("click", (event) => {
           // MergeView's default handler serializes through the baseline separator.
           // Copy Text directly so restored logical lines use the draft separator.
@@ -425,10 +459,26 @@ function ComparisonView({
       },
       highlightChanges: true,
       gutter: true,
-      collapseUnchanged: collapsed ? { margin: 3, minSize: 8 } : undefined,
+      collapseUnchanged: foldLines,
       diffConfig: {
         override: (a, b) => {
           const result = compareReviewText(a, b);
+          if (showSource) {
+            const changes = result.complete
+              ? result.changes
+              : presentableDiff(a, b, { scanLimit: 1400, timeout: 80 });
+            return pinDiffPositions(
+              changes,
+              sourceChoices?.left.map((choice) =>
+                leftOffset(choice.position),
+              ) ?? [],
+              sourceChoices?.right.map((choice) =>
+                rightOffset(choice.position),
+              ) ?? [],
+              a.length,
+              b.length,
+            );
+          }
           if (!result.complete)
             queueMicrotask(() => {
               if (merge.current) setComparisonLimited(true);
@@ -462,11 +512,6 @@ function ComparisonView({
     if (merge.current) setCount(merge.current.chunks.length);
     setActive(-1);
   }, [before]);
-  useEffect(() => {
-    merge.current?.reconfigure({
-      collapseUnchanged: collapsed ? { margin: 3, minSize: 8 } : undefined,
-    });
-  }, [collapsed]);
   useEffect(() => {
     if (lastAfter.current === after) return;
     lastAfter.current = after;
@@ -532,6 +577,50 @@ function ComparisonView({
         revertControls: undefined,
       });
   }, [comparisonLimited]);
+  useEffect(() => {
+    const view = merge.current;
+    if (!sourceContext?.visible || !view) return;
+    for (const [editor, offset, side] of [
+      [view.a, leftOffset, "left"],
+      [view.b, rightOffset, "right"],
+    ] as const) {
+      const span = sourceContext[side];
+      const range = span
+        ? { from: offset(span.from), to: offset(span.to) }
+        : null;
+      editor.dispatch({
+        effects: [
+          restoreScope.of(range),
+          ...(range && sourceContext.reveal === side
+            ? [
+                EditorView.scrollIntoView(range.from, {
+                  y: "center",
+                  x: "nearest",
+                }),
+              ]
+            : []),
+        ],
+      });
+    }
+  }, [leftOffset, rightOffset, sourceContext]);
+  useEffect(() => {
+    const view = merge.current;
+    if (!view || !sourceChoices) return;
+    for (const [editor, offset, choices] of [
+      [view.a, leftOffset, sourceChoices.left],
+      [view.b, rightOffset, sourceChoices.right],
+    ] as const) {
+      editor.dispatch({
+        effects: setSourceChoices.of(
+          choices.map((choice) => ({
+            ...choice,
+            position: offset(choice.position),
+          })),
+        ),
+      });
+    }
+  }, [leftOffset, rightOffset, sourceChoices]);
+
   const valid =
     validation?.text === draft && validation.diagnostics.length === 0;
   async function apply() {
@@ -556,90 +645,92 @@ function ComparisonView({
       },
     });
   }
+  const applyButton = (draft !== after || applyUnchangedDraft) && (
+    <button
+      className={applyUnchangedDraft ? "primary" : undefined}
+      title={
+        valid
+          ? "Apply as one undoable change"
+          : "Valid JSON is required to apply changes"
+      }
+      disabled={!valid || busy || applying || !onApply}
+      onClick={() => void apply()}
+    >
+      {applyLabel ?? (applyUnchangedDraft ? "Apply result" : "Apply changes")}
+    </button>
+  );
   return (
     <section className="diff-review" hidden={hidden}>
-      <div className="diff-tools">
-        <span>
-          {comparisonLimited
-            ? "Comparison unavailable"
-            : count
-              ? active >= 0
-                ? `Change ${active + 1} of ${count}`
-                : `${count} changed region${count === 1 ? "" : "s"}`
-              : formattingOnly
-                ? "Formatting changes only"
-                : "No changes"}
-        </span>
-        <button
-          disabled={comparisonLimited}
-          onClick={() => {
-            if (collapsed && manuallyExpanded) {
-              // Rebuild collapsed ranges without expanding the other hidden regions.
-              merge.current?.reconfigure({
-                collapseUnchanged: { margin: 3, minSize: 8 },
-              });
-            } else setCollapsed(!collapsed);
-            setManuallyExpanded(false);
-          }}
-        >
-          {collapsed && !manuallyExpanded
-            ? "Show unchanged lines"
-            : "Hide unchanged lines"}
-        </button>
-        {controls}
-        <div className="spacer" />
-        {(draft !== after || applyUnchangedDraft) && (
-          <>
-            <button
-              title={
-                !valid
-                  ? "Checking the draft; invalid JSON cannot be applied."
-                  : "Apply draft as one undoable document change"
-              }
-              disabled={!valid || busy || applying || !onApply}
-              onClick={() => void apply()}
-            >
-              {applyUnchangedDraft ? "Apply merge" : "Apply changes"}
-            </button>
-            <button
-              disabled={draft === after || busy || applying}
-              onClick={discard}
-            >
-              Discard draft
-            </button>
-          </>
-        )}
-        <div
-          className="diff-navigation"
-          role="group"
-          aria-label="Change navigation"
-        >
+      {!sourceContext && (
+        <div className="diff-tools">
+          <span>
+            {comparisonLimited
+              ? "Comparison unavailable"
+              : count
+                ? active >= 0
+                  ? `Change ${active + 1} of ${count}`
+                  : `${count} changed region${count === 1 ? "" : "s"}`
+                : formattingOnly
+                  ? "Formatting changes only"
+                  : "No changes"}
+          </span>
           <button
-            disabled={!count || comparisonLimited}
-            onClick={() => jump(-1)}
+            disabled={comparisonLimited}
+            onClick={() => context.toggle(active)}
           >
-            Previous change
+            {context.label}
           </button>
-          <button
-            disabled={!count || comparisonLimited}
-            onClick={() => jump(1)}
-          >
-            Next change
-          </button>
+          {controls}
+          <div className="spacer" />
+          {applyTarget === undefined && applyButton}
+          {applyTarget && createPortal(applyButton, applyTarget)}
+          {draft !== after && (
+            <button disabled={busy || applying} onClick={discard}>
+              {applyUnchangedDraft ? "Reset result" : "Discard draft"}
+            </button>
+          )}
+          {(!compact || count > 1) && (
+            <div
+              className="diff-navigation"
+              role="group"
+              aria-label="Change navigation"
+            >
+              <button
+                disabled={!count || comparisonLimited}
+                onClick={() => jump(-1)}
+              >
+                Previous change
+              </button>
+              <button
+                disabled={!count || comparisonLimited}
+                onClick={() => jump(1)}
+              >
+                Next change
+              </button>
+            </div>
+          )}
         </div>
-      </div>
+      )}
       {comparisonLimited && (
         <p role="alert">
-          This comparison exceeded its accuracy budget. Highlighting and restore
-          are paused; reopen Review to compare again.
+          {compact
+            ? "This comparison is too large to highlight accurately. You can still read the text in both panes."
+            : "This comparison exceeded its accuracy budget. Highlighting and restore are paused; reopen Review to compare again."}
         </p>
       )}
       {error && <p role="alert">{error}</p>}
 
+      {sourceContext && !comparisonLimited && (
+        <div className="merge-source-headings">
+          <button onClick={() => context.toggle(-1)}>{context.label}</button>
+        </div>
+      )}
       <div className="diff-headings">
         <strong>{beforeLabel}</strong>
         <div className="diff-heading">
-          <strong>{afterLabel ?? (preview ? "Current" : "Current draft")}</strong>
+          <strong>
+            {afterLabel ?? (preview ? "Current" : "Current draft")}
+          </strong>
           {preview && (
             <span className="diff-heading-note">
               <span aria-hidden="true">· </span>formatting ignored
