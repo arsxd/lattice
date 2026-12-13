@@ -89,9 +89,13 @@ test("two-file merge shows required choices and optional fields in the same sour
     name: "Keep /price from left version",
   });
   await leftChoice.check();
-  await rightChoices
-    .getByRole("checkbox", { name: "Keep /price from right version" })
-    .check();
+  const rightChoice = rightChoices.getByRole("checkbox", {
+    name: "Keep /price from right version",
+  });
+  await rightChoice.focus();
+  await rightChoice.press("Space");
+  await expect(rightChoice).toBeChecked();
+  await expect(rightChoice).toBeFocused();
   await expect(leftChoice).not.toBeChecked();
   const optional = leftChoices.getByRole("checkbox", {
     name: "Include /note from left version",
@@ -100,5 +104,9 @@ test("two-file merge shows required choices and optional fields in the same sour
   await optional.check();
   await openResult.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("grid")).toContainText("Include me");
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const merged = page.locator(".source-editor .cm-content");
+  await expect(merged).toContainText(/"note":\s*"Include me"/);
+  await expect(merged).toContainText(/"price":\s*21/);
+  await expect(merged).toContainText(/"stock":\s*3/);
 });
