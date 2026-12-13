@@ -44,7 +44,9 @@ await writeFile(
   }),
 );
 const changelog = await readFile("CHANGELOG.md", "utf8");
-const bullets = changelog
+const hostedIndex = changelog.indexOf("### Hosted changes");
+const notesSection = hostedIndex >= 0 ? changelog.slice(hostedIndex) : changelog;
+const bullets = notesSection
   .split(/\r?\n/)
   .filter((line) => line.startsWith("- "))
   .slice(0, 3)
