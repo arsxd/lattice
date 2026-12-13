@@ -36,7 +36,7 @@ test("standalone HTML edits, undoes, exports and reopens exact JSON without netw
     file: { name: string; mimeType: string; buffer: Buffer } | string,
   ) => {
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open…", exact: true }).click();
+    await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
     await (await chooser).setFiles(file);
     await page.getByRole("grid", { name: "JSON data table" }).waitFor();
   };

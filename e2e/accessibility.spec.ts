@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 async function sample(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Try sample", exact: true }).click();
+  await page.getByRole("button", { name: "Try a sample file", exact: true }).click();
   await page.getByRole("grid", { name: "JSON data table" }).waitFor();
 }
 
@@ -17,7 +17,7 @@ test("visible action labels remain in accessible names and document tabs exclude
   );
   await page.goto("/");
   await expect(
-    page.getByRole("link", { name: "Star on GitHub", exact: true }),
+    page.getByRole("link", { name: "GitHub", exact: true }),
   ).toBeVisible();
   await sample(page);
   await expect(
@@ -78,7 +78,7 @@ test("saved Review source is keyboard-focusable, scrollable and read-only", asyn
   );
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: "Open JSON file…", exact: true }).click();
   const text = JSON.stringify(
     Array.from({ length: 100 }, (_, id) => ({ id, name: `Record ${id}` })),
     null,

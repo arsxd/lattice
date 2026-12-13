@@ -12,7 +12,7 @@ async function openManySheets(page: Page) {
   const doc: Record<string, unknown> = {};
   for (let i = 1; i <= 24; i++) doc[`sheet_number_${i}`] = [{ id: i }];
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await (
     await chooser
   ).setFiles({
@@ -98,7 +98,7 @@ test("a short sheet list keeps the compact strip", async ({ page }) => {
   );
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await (
     await chooser
   ).setFiles({
@@ -128,7 +128,7 @@ test("overflow scroll arrows keep top document tabs usable without a scrollbar",
   for (let i = 1; i <= 6; i++) {
     const name = `another-long-document-filename-${i}.json`;
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open…", exact: true }).click();
+    await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
     await (
       await chooser
     ).setFiles({

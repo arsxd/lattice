@@ -11,7 +11,7 @@ async function openRows(page: Page, size: { width: number; height: number }) {
   });
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await (
     await chooser
   ).setFiles({

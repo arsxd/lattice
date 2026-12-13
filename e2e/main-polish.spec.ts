@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 async function open(page: Page, text: string, name = "polish.json") {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  const openBtn = page.getByRole("button", {
+    name: /^(Open…|Open JSON file…)$/,
+  });
+  await openBtn.click();
   await (
     await chooser
   ).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
@@ -152,7 +155,7 @@ test("filename menu clears text selection and home has project links", async ({
   page,
 }) => {
   await expect(
-    page.getByRole("link", { name: "Star on GitHub" }),
+    page.getByRole("link", { name: "GitHub", exact: true }),
   ).toHaveAttribute("href", "https://github.com/arsxd/lattice");
   await expect(
     page.getByRole("link", { name: "Support Lattice on Buy Me a Coffee" }),

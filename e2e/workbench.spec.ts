@@ -23,7 +23,7 @@ async function editFirstName(page: Page, value = "Edited") {
 }
 async function open(page: Page, text: string, name = "smoke.json") {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await (
     await chooser
   ).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
@@ -463,15 +463,15 @@ test("announces a real waiting service worker without replacing a dirty draft", 
     ).toBeVisible();
     const home = await page.context().newPage();
     await home.goto(page.url());
-    await home
-      .getByRole("button", { name: "Update available", exact: true })
-      .click();
+    await expect(
+      home.getByRole("region", { name: "App update" }),
+    ).toBeVisible();
     await Promise.all([
       home.waitForEvent("framenavigated"),
       home.getByRole("button", { name: "Update now", exact: true }).click(),
     ]);
     await expect(
-      home.getByRole("button", { name: "Update available", exact: true }),
+      home.getByRole("region", { name: "App update" }),
     ).toHaveCount(0);
     await expect(draft).toHaveText('{"keep":');
     expect(
@@ -511,7 +511,7 @@ test("reload retains selected property page and scroll after external column reo
       ],
     });
   });
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page
     .getByRole("grid", { name: "JSON data table" })

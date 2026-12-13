@@ -3,7 +3,7 @@ import packageInfo from "../package.json" with { type: "json" };
 const version = packageInfo.version;
 async function open(page: Page, text: string, name = "new-features.json") {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await (
     await chooser
   ).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
@@ -211,7 +211,7 @@ test("keeps source typing that occurs while dropped files are being prepared", a
   await open(page, '{"original":true}', "original.json");
   await page.getByRole("button", { name: "Source", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Open…", exact: true }),
+    page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }),
   ).toBeEnabled();
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer;

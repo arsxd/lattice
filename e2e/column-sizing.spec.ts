@@ -20,7 +20,7 @@ test("small tables keep their last column content-sized in a wide window", async
   let resizedValue = 0;
   for (const [index, text] of fixtures.entries()) {
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open…", exact: true }).click();
+    await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
     await (
       await chooser
     ).setFiles({
