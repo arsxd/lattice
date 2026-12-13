@@ -863,12 +863,23 @@ button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--diff-added) 8%, var(--surface));
 }
 .diff-host .cm-editor.cm-merge-a .cm-changedText {
-  background: color-mix(in srgb, var(--diff-removed) 25%, transparent);
+  background: color-mix(in srgb, var(--diff-removed) 35%, transparent);
   border-radius: 2px;
 }
 .diff-host .cm-editor.cm-merge-b .cm-changedText {
-  background: color-mix(in srgb, var(--diff-added) 25%, transparent);
+  background: color-mix(in srgb, var(--diff-added) 35%, transparent);
   border-radius: 2px;
+}
+.diff-host .cm-editor .cm-changedText {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.diff-host .cm-merge-a .cm-changedText {
+  text-decoration-color: var(--diff-removed);
+}
+.diff-host .cm-merge-b .cm-changedText {
+  text-decoration-color: var(--diff-added);
 }
 .diff-host .cm-merge-revert {
   width: 28px;

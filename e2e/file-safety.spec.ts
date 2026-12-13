@@ -92,7 +92,7 @@ test("linked Save preserves exact JSON spelling and cancelled Save as retains di
   await expect(nameCell(page)).toHaveText("Unsaved");
 });
 
-test("external changes block linked Save and Reload adopts the external file", async ({
+test("external changes prompt before linked Save and Reload replaces the tab only after confirmation", async ({
   page,
 }) => {
   await linkedFile(page);
@@ -102,16 +102,21 @@ test("external changes block linked Save and Reload adopts the external file", a
     (window as any).fileModel.disk = text;
   }, external);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "changed in another editor",
-  );
+  const save = page.getByRole("dialog", {
+    name: "The file changed before you saved",
+  });
+  await expect(save).toBeVisible();
   expect(await page.evaluate(() => (window as any).fileModel.writes)).toBe(0);
+  await save.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.locator(".status")).toContainText("Unsaved changes");
   await page
     .getByRole("button", { name: /^Reload file…?$/, exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Discard my edits and reload", exact: true })
+    .getByRole("button", { name: "Discard my edits", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Discard edits and reload", exact: true })
     .click();
   await expect(nameCell(page)).toHaveText("External");
   await expect(page.locator(".status")).toContainText("Unmodified");
@@ -120,8 +125,11 @@ test("external changes block linked Save and Reload adopts the external file", a
   );
 });
 
-test("Reload previews a merge and keeps it in the tab until Save", async ({ page }) => {
-  const initial = '[\n  {\n    "name": "Alpha",\n    "precise": 9007199254740993\n  }\n]';
+test("Reload merges both versions into the tab until Save", async ({
+  page,
+}) => {
+  const initial =
+    '[\n  {\n    "name": "Alpha",\n    "precise": 9007199254740993\n  }\n]';
   const disk = initial.replace("9007199254740993", "9007199254740994");
   await linkedFile(page, initial);
   await editName(page, "Mine");
@@ -129,16 +137,129 @@ test("Reload previews a merge and keeps it in the tab until Save", async ({ page
     (window as any).fileModel.disk = text;
   }, disk);
   await page.getByRole("button", { name: "Reload file", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Review changes from disk" });
-  await dialog.getByRole("button", { name: "Preview merge" }).click();
-  await expect(dialog.getByText("Suggested merge", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Apply merge" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "This file changed in both places",
+  });
+  await dialog
+    .getByRole("button", { name: "Merge changes", exact: true })
+    .click();
   await expect(nameCell(page)).toHaveText("Mine");
-  await expect(page.getByText("9007199254740994", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("9007199254740994", { exact: true }),
+  ).toBeVisible();
   expect(await page.evaluate(() => (window as any).fileModel.disk)).toBe(disk);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).fileModel.disk))
+  await expect
+    .poll(() => page.evaluate(() => (window as any).fileModel.disk))
     .toBe(disk.replace("Alpha", "Mine"));
+});
+
+test("Reload allows only one version per conflict and applies an edited result", async ({
+  page,
+}) => {
+  const initial = '[{"name":"Alpha"}]';
+  const disk = '[{"name":"External"}]';
+  await linkedFile(page, initial);
+  await editName(page, "Mine");
+  await page.evaluate((text) => {
+    (window as any).fileModel.disk = text;
+  }, disk);
+  await page.getByRole("button", { name: "Reload file", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Review changes", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Choose changes to keep" });
+  const apply = dialog.getByRole("button", {
+    name: "Apply selected changes",
+    exact: true,
+  });
+  await expect(apply).toBeDisabled();
+  const mine = dialog.getByRole("checkbox", { name: /^Keep Lattice edit/ });
+  const theirs = dialog.getByRole("checkbox", { name: /^Keep disk edit/ });
+  await mine.click();
+  await theirs.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Only one version can be kept here",
+  );
+  await expect(mine).toBeChecked();
+  await expect(theirs).not.toBeChecked();
+  await dialog
+    .getByRole("button", { name: "Edit result", exact: true })
+    .click();
+  await dialog
+    .getByRole("textbox", { name: "Result for conflict near line 1" })
+    .fill('[{"name":"Resolved"}]');
+  await apply.click();
+  await expect(nameCell(page)).toHaveText("Resolved");
+  expect(await page.evaluate(() => (window as any).fileModel.disk)).toBe(disk);
+});
+
+test("Save lets you keep a subset of edits and updates the tab after the write", async ({
+  page,
+}) => {
+  const initial =
+    '[\n  {\n    "name": "Alpha",\n    "stock": 2,\n    "pages": 11\n  }\n]';
+  const disk = initial
+    .replace('stock": 2', 'stock": 8')
+    .replace('pages": 11', 'pages": 12');
+  await linkedFile(page, initial);
+  await editName(page, "Mine");
+  await page.evaluate((text) => {
+    (window as any).fileModel.disk = text;
+  }, disk);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Review changes", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Choose changes to keep" });
+  await dialog
+    .getByRole("checkbox", { name: /Keep disk edit at .*pages/ })
+    .uncheck();
+  await expect(dialog.getByText(/Disk edits you skip/)).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Save selected changes", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).fileModel.disk))
+    .toBe(initial.replace("Alpha", "Mine").replace('stock": 2', 'stock": 8'));
+  await expect(page.locator(".status")).toContainText("Unmodified");
+  await expect(
+    page.getByRole("gridcell", { name: "8", exact: true }),
+  ).toBeVisible();
+});
+
+test("Overwrite approval applies only to the disk version reviewed", async ({
+  page,
+}) => {
+  await linkedFile(page, '[{"name":"Alpha"}]');
+  await editName(page, "Mine");
+  await page.evaluate(() => {
+    (window as any).fileModel.disk = '[{"name":"External"}]';
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Overwrite file…", exact: true })
+    .click();
+  await page.evaluate(() => {
+    (window as any).fileModel.disk = '[{"name":"Newer"}]';
+  });
+  await page
+    .getByRole("button", { name: "Overwrite file", exact: true })
+    .click();
+  const latest = page.getByRole("dialog", { name: "The file changed again" });
+  await expect(latest).toBeVisible();
+  expect(await page.evaluate(() => (window as any).fileModel.writes)).toBe(0);
+  await latest
+    .getByRole("button", { name: "Overwrite file…", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Overwrite file", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).fileModel.disk))
+    .toBe('[{"name":"Mine"}]');
 });
 
 test("a failed linked Save aborts the writer and keeps the draft retryable", async ({
@@ -189,7 +310,9 @@ test("Reload file refreshes open Browse branches without collapsing them", async
   });
   await page.getByRole("button", { name: "Reload file", exact: true }).click();
 
-  await page.getByRole("button", { name: "Reload from disk", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Reload from disk", exact: true })
+    .click();
   await expect(browse).toHaveAttribute("aria-pressed", "true");
   await expect(
     outline.getByRole("button", { name: "Collapse section", exact: true }),
@@ -224,7 +347,9 @@ test("Reload file keeps the Source view and shows the reloaded text", async ({
   await page.keyboard.up("Alt");
   await expect(letter).toHaveCSS("text-decoration-line", "none");
   await page.keyboard.press("Alt+KeyR");
-  await page.getByRole("button", { name: "Reload from disk", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Reload from disk", exact: true })
+    .click();
   await expect(page.locator(".cm-content")).toContainText("External");
   await expect(page.locator(".status")).toContainText("File reloaded.");
   await expect(page.locator(".notice-toast")).toHaveCount(0);
@@ -233,7 +358,9 @@ test("Reload file keeps the Source view and shows the reloaded text", async ({
   ).toBeDisabled();
 });
 
-test("Source reload adopts changed line endings and saves subsequent edits exactly", async ({ page }) => {
+test("Source reload adopts changed line endings and saves subsequent edits exactly", async ({
+  page,
+}) => {
   await linkedFile(page, '[\r\n  {"name":"Alpha"}\r\n]\r\n');
   await page.getByRole("button", { name: "Source", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "JSON source draft" });
@@ -242,17 +369,26 @@ test("Source reload adopts changed line endings and saves subsequent edits exact
     await page.evaluate((text) => {
       (window as any).fileModel.disk = text;
     }, disk);
-    await page.getByRole("button", { name: "Reload file", exact: true }).click();
-    await page.getByRole("button", { name: "Reload from disk", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Reload file", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Reload from disk", exact: true })
+      .click();
     await expect(editor).toContainText("External");
-    const valueLine = editor.locator(".cm-line").filter({ hasText: "External" });
+    const valueLine = editor
+      .locator(".cm-line")
+      .filter({ hasText: "External" });
     await expect(valueLine).toHaveText('  {"name":"External"}');
     await valueLine.click();
     await editor.press("End");
     await editor.press("Enter");
-    await page.getByRole("button", { name: "Apply source", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Apply source", exact: true })
+      .click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect.poll(() => page.evaluate(() => (window as any).fileModel.disk))
+    await expect
+      .poll(() => page.evaluate(() => (window as any).fileModel.disk))
       .toBe(["[", '  {"name":"External"}', "  ", "]", ""].join(separator));
   }
 });

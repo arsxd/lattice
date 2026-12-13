@@ -24,3 +24,21 @@ export function sourceRestoreChange(
     insert,
   };
 }
+
+// A raw source offset includes both characters of a CRLF separator. CodeMirror counts one.
+export function sourceOffsetMapper(text: string) {
+  const separators = Array.from(
+    text.matchAll(/\r\n/g),
+    ({ index }) => index + 2,
+  );
+  return (position: number) => {
+    let from = 0;
+    let to = separators.length;
+    while (from < to) {
+      const middle = (from + to) >>> 1;
+      if (separators[middle] <= position) from = middle + 1;
+      else to = middle;
+    }
+    return position - from;
+  };
+}

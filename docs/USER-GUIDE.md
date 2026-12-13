@@ -116,6 +116,20 @@ Source shows advisory syntax squiggles after a short typing pause. Hover an unde
 
 Menus and controls use brief motion. Your system’s Reduce Motion setting disables these effects; cell selection, typing and scrolling stay immediate.
 
+## Compare two JSON files
+
+On the home screen, choose **Compare JSON** and open or drop one file on each side. **Source changes** shows the first file as JSON and begins comparing when the second file opens. Stronger highlights mark the exact text that changed within each affected line. Use **Previous change** and **Next change** to jump to edited text. Click an unchanged-lines marker to expand that gap, or choose **Show unchanged lines** to see both full files. **Ignore formatting** is on by default for valid JSON and shows a read-only comparison of the values. Turn it off to use the arrows between the editors to copy a changed block, or to edit either file directly.
+
+Each file has its own **Save** button and **File actions** menu, including **Open another file**, **Save as**, and **Discard edits**. If a linked file changed on disk, saving opens the conflict review for that file. Edit the **Left file** or **Right file** label to distinguish files that share a name.
+
+In **Tables**, object keys match automatically. For arrays of records, choose a field with a unique value on each side, such as an ID. Aligned tables show unmatched rows and let you copy an existing changed cell from the other side. Double-click a cell or press **F2** to edit its JSON value. If alignment is unavailable, the tables are independent and you can use **Source changes** to compare them.
+
+## Merge two JSON files
+
+On the home screen, choose **Merge JSON**. Open or drop the two versions. Add their **Shared original** to check which edits can be combined and where you need to choose between versions. Choose **Review merge**, select the changes to keep, then open the result. Without a shared original, the review automatically includes matching values. The full source appears side by side with long unchanged sections collapsed. Expand a section in place or choose **Show unchanged lines**. Use **Previous** and **Next** or the path menu to navigate, use the checkboxes to the left of the line numbers to keep a value or include a field found in only one file. The review standardizes formatting so spacing and indentation changes do not appear as edits. Differing arrays are chosen whole. If the files exceed the change picker’s limits, choose either version as the starting point for a manual merge.
+
+The result opens as a new, unsaved **merged.json** tab. Use **Save** or **Download** to create a file with the result.
+
 ## Review changes
 
 **Review changes** compares the opened/saved baseline on the left with the current version on the right. **Ignore formatting** starts on when Review can compare both versions as JSON. Turn it off to edit exact text or use the restore arrows.
@@ -140,9 +154,11 @@ Review compares with the stored baseline, not a newly modified disk file; it is 
 | Download    | Export an edited copy. The app cannot confirm it reached disk, so the document remains unsaved.  |
 | Reload file | Read the retained source again, or ask you to select it again when direct access is unavailable. |
 
-Cancelled or failed writes do not mark a document saved. Save compares the decoded disk contents with its baseline and blocks a detected external change. It provides conflict detection, not an exclusive file lock or automatic watcher.
+Cancelled or failed writes keep your edits. If a linked file changed on disk, Save offers **Merge and save** when both sets of edits can be combined, **Review changes** to choose edits, **Save as…** for a separate copy, and **Overwrite file…** with confirmation. If the file changes again while you decide, Lattice asks you to review the newer version before writing.
 
-Press **Alt+R** (**Option+R** on macOS) outside a text field to reload the active file. Reload affects only the active document and resets undo/navigation history. It retains the current table or nearest surviving parent, remaps sort/filter columns by name and role, and restores the selected path/page and compatible scroll position when possible. Removed/filtered cells clear selection; ranges collapse to their active cell. Array paths identify positions, not semantic record identity after external reordering. Cancel retains your work.
+Press **Alt+R** (**Option+R** on macOS) outside a text field to reload the active file. If your tab and the disk file both changed, choose **Merge changes**, **Review changes**, or **Discard my edits**. Reload retains the current table or nearest surviving parent where possible and resets its previous undo and navigation history. Cancel retains your work.
+
+In **Review changes**, check the highlighted edits you want to keep. **Select all** includes the separate edits. Conflicts need a choice for each region. Choose one side or use **Edit result** to write your own. Edits are grouped by lines, so a minified file may show several edits together. In Reload, **Apply selected changes** updates the tab and Save writes to disk. In Save, **Save selected changes** writes the reviewed result directly.
 
 Busy operations show a small spinning ring and disable repeated requests. The status bar briefly confirms a successful reload.
 
