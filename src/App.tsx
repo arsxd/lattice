@@ -761,7 +761,7 @@ export default function App() {
     [...sessions.current.values()].some(
       (s) => s.id !== activeId && sessionDirty(s),
     );
-  const { installPrompt, updateStatus } = useOfflineApp(
+  const { installPrompt, updateStatus, updateBanner } = useOfflineApp(
     sessions.current.size === 0 && !operationBusy && !anyDirty,
   );
   const latest = useRef({ dirty: anyDirty, busy: operationBusy });
@@ -3116,85 +3116,102 @@ export default function App() {
         {operationBusy && (
           <span className="activity" role="status" aria-label="Working" />
         )}
-        <span className="divider" />
-        <button
-          disabled={busy}
-          onClick={() =>
-            void run(() => load({ name: "untitled.json", text: "{}\n" }))
-          }
-        >
-          New
-        </button>
-        <button
-          onClick={() => void open()}
-          disabled={busy}
-          title="Open JSON file (Ctrl/⌘+O)"
-          aria-keyshortcuts="Control+O Meta+O"
-        >
-          Open…
-        </button>
-        <button
-          onClick={() => void save()}
-          disabled={busy || !doc || !!view?.diagnostics.length || sourceDirty}
-          title={
-            browserSave
-              ? doc?.handle
-                ? "Save changes to the linked file (Ctrl/⌘+S)"
-                : "Choose where to save the JSON file (Ctrl/⌘+S)"
-              : "Download an edited JSON copy (Ctrl/⌘+S)"
-          }
-          aria-keyshortcuts="Control+S Meta+S"
-        >
-          {browserSave ? "Save" : "Download"}
-        </button>
-        {browserSave && (
-          <button
-            onClick={() => void save(true)}
-            disabled={busy || !doc || !!view?.diagnostics.length || sourceDirty}
-            title="Save as (Ctrl/⌘+Shift+S)"
-            aria-keyshortcuts="Control+Shift+S Meta+Shift+S"
-          >
-            Save as…
-          </button>
+        {doc && (
+          <>
+            <span className="divider" />
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(() => load({ name: "untitled.json", text: "{}\n" }))
+              }
+            >
+              New
+            </button>
+            <button
+              onClick={() => void open()}
+              disabled={busy}
+              title="Open JSON file (Ctrl/⌘+O)"
+              aria-keyshortcuts="Control+O Meta+O"
+            >
+              Open…
+            </button>
+            <button
+              onClick={() => void save()}
+              disabled={busy || !doc || !!view?.diagnostics.length || sourceDirty}
+              title={
+                browserSave
+                  ? doc?.handle
+                    ? "Save changes to the linked file (Ctrl/⌘+S)"
+                    : "Choose where to save the JSON file (Ctrl/⌘+S)"
+                  : "Download an edited JSON copy (Ctrl/⌘+S)"
+              }
+              aria-keyshortcuts="Control+S Meta+S"
+            >
+              {browserSave ? "Save" : "Download"}
+            </button>
+            {browserSave && (
+              <button
+                onClick={() => void save(true)}
+                disabled={
+                  busy || !doc || !!view?.diagnostics.length || sourceDirty
+                }
+                title="Save as (Ctrl/⌘+Shift+S)"
+                aria-keyshortcuts="Control+Shift+S Meta+Shift+S"
+              >
+                Save as…
+              </button>
+            )}
+            <span className="divider" />
+            <button
+              className="toolbar-history"
+              aria-label="Undo"
+              title="Undo (Ctrl/⌘+Z)"
+              onClick={() => void history("undo")}
+              disabled={busy || !view?.undo || sourceDirty}
+            >
+              <NavigationIcon name="undo" size={18} />
+            </button>
+            <button
+              className="toolbar-history"
+              aria-label="Redo"
+              title="Redo (Ctrl/⌘+Shift+Z)"
+              onClick={() => void history("redo")}
+              disabled={busy || !view?.redo || sourceDirty}
+            >
+              <NavigationIcon name="redo" size={18} />
+            </button>
+          </>
         )}
-        <span className="divider" />
-        <button
-          className="toolbar-history"
-          aria-label="Undo"
-          title="Undo (Ctrl/⌘+Z)"
-          onClick={() => void history("undo")}
-          disabled={busy || !view?.undo || sourceDirty}
-        >
-          <NavigationIcon name="undo" size={18} />
-        </button>
-        <button
-          className="toolbar-history"
-          aria-label="Redo"
-          title="Redo (Ctrl/⌘+Shift+Z)"
-          onClick={() => void history("redo")}
-          disabled={busy || !view?.redo || sourceDirty}
-        >
-          <NavigationIcon name="redo" size={18} />
-        </button>
         <div className="spacer" />
-        <button
-          ref={reloadButton}
-          disabled={busy || !doc}
-          onClick={() => void reloadSource()}
-          aria-keyshortcuts="Alt+R"
-          data-mnemonic="R"
-          aria-label={doc?.handle ? "Reload file" : "Reload file…"}
-          title={
-            doc?.handle
-              ? "Read the open JSON file again (Alt+R)"
-              : "Choose the file again to reload it (Alt+R)"
-          }
-        >
-          <MnemonicLabel
-            label={doc?.handle ? "Reload file" : "Reload file…"}
-            letter="R"
-          />
-        </button>
+        {doc ? (
+          <button
+            ref={reloadButton}
+            disabled={busy || !doc}
+            onClick={() => void reloadSource()}
+            aria-keyshortcuts="Alt+R"
+            data-mnemonic="R"
+            aria-label={doc?.handle ? "Reload file" : "Reload file…"}
+            title={
+              doc?.handle
+                ? "Read the open JSON file again (Alt+R)"
+                : "Choose the file again to reload it (Alt+R)"
+            }
+          >
+            <MnemonicLabel
+              label={doc?.handle ? "Reload file" : "Reload file…"}
+              letter="R"
+            />
+          </button>
+        ) : (
+          <a
+            className="toolbar-guide-link"
+            href="https://github.com/arsxd/lattice/blob/main/docs/USER-GUIDE.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            User guide
+          </a>
+        )}
         <ThemePicker value={theme} onChange={setTheme} />
       </header>
       {error && (
@@ -3300,28 +3317,30 @@ export default function App() {
         </div>
       )}
       {!doc ? (
-        <div className="home-screen-scroll">
-          <HomeScreen
-            webClient
-            busy={busy}
-            onCompare={() => setComparingFiles(true)}
-            onMerge={() => setMergingFiles(true)}
-            onOpen={() => void open()}
-            onNew={() =>
-              void run(() => load({ name: "untitled.json", text: "{}\n" }))
-            }
-            onSample={() =>
-              void run(() =>
-                load({ name: "bookshop-workspace.json", text: sample }, [
-                  "books",
-                ]),
-              )
-            }
-            installPrompt={installPrompt}
-            updateStatus={updateStatus}
-            recoverySetting={recoverySetting}
-          />
-        </div>
+        <>
+          {updateBanner}
+          <div className="home-screen-scroll">
+            <HomeScreen
+              webClient
+              busy={busy}
+              onCompare={() => setComparingFiles(true)}
+              onMerge={() => setMergingFiles(true)}
+              onOpen={() => void open()}
+              onNew={() =>
+                void run(() => load({ name: "untitled.json", text: "{}\n" }))
+              }
+              onSample={() =>
+                void run(() =>
+                  load({ name: "bookshop-workspace.json", text: sample }, [
+                    "books",
+                  ]),
+                )
+              }
+              installPrompt={installPrompt}
+              recoverySetting={recoverySetting}
+            />
+          </div>
+        </>
       ) : (
         <>
           <div

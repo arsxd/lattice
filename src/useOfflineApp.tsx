@@ -16,6 +16,11 @@ export function useOfflineApp(canReload: boolean) {
   canReloadRef.current = canReload;
   const [applyingUpdate, setApplyingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState("");
+  const [releaseNotes, setReleaseNotes] = useState<{
+    version?: string;
+    bullets?: string[];
+  } | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
   const updateDialog = useRef<HTMLDialogElement>(null);
   const [offer, setOffer] = useState<InstallOffer | null>(null);
   const [pending, setPending] = useState(false);
@@ -74,6 +79,31 @@ export function useOfflineApp(canReload: boolean) {
     };
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- hosted comes from the page URL and cannot change while mounted
   }, []);
+  useEffect(() => {
+    if (!updateReady) return;
+    const waiting = registrationRef.current?.waiting;
+    if (!waiting) return;
+    const channel = new MessageChannel();
+    let settled = false;
+    const timer = setTimeout(() => {
+      settled = true;
+      channel.port1.close();
+    }, 1000);
+    channel.port1.onmessage = (event) => {
+      if (settled) return;
+      clearTimeout(timer);
+      if (event.data && typeof event.data === "object") {
+        setReleaseNotes(event.data);
+      }
+      channel.port1.close();
+    };
+    waiting.postMessage("lattice-release-notes", [channel.port2]);
+    return () => {
+      clearTimeout(timer);
+      channel.port1.close();
+    };
+  }, [updateReady]);
+
   async function install() {
     if (!offer || pending) return;
     setPending(true);
@@ -180,5 +210,82 @@ export function useOfflineApp(canReload: boolean) {
         </div>
       </section>
     );
-  return { installPrompt, updateStatus };
+  const updateBanner =
+    hosted && (updateReady || applyingUpdate) ? (
+      <div className="home-update-banner" role="region" aria-label="App update">
+        <div className="home-update-main">
+          <div className="home-update-copy">
+            <strong>Update available</strong>
+            <span>
+              {canReload
+                ? releaseNotes?.version
+                  ? `v${releaseNotes.version} is ready to activate.`
+                  : "A newer version of Lattice is ready to activate."
+                : "Save your work and close open tabs to apply the new build."}
+            </span>
+            <div className="home-update-notes-anchor">
+              <button
+                type="button"
+                className="text-button home-update-notes-toggle"
+                aria-expanded={notesOpen}
+                onClick={() => setNotesOpen((open) => !open)}
+              >
+                {notesOpen ? "Hide changes" : "What’s new"}
+              </button>
+              {notesOpen && (
+                <div className="home-update-popover" role="dialog" aria-label="Release notes">
+                  <div className="home-update-popover-title">
+                    {releaseNotes?.version
+                      ? `What’s new in v${releaseNotes.version}`
+                      : "Release notes"}
+                  </div>
+                  {releaseNotes?.bullets?.length ? (
+                    <ul className="home-update-popover-list">
+                      {releaseNotes.bullets.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="home-update-popover-empty">
+                      View the latest changes on GitHub.
+                    </p>
+                  )}
+                  <div className="home-update-popover-footer">
+                    <a
+                      href="https://github.com/arsxd/lattice/releases"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Full release notes
+                    </a>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setNotesOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+            {updateError && (
+              <span className="home-update-error" role="alert">
+                {updateError}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="primary"
+            disabled={!canReload || applyingUpdate}
+            onClick={applyUpdate}
+          >
+            {applyingUpdate ? "Updating…" : "Update now"}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+  return { installPrompt, updateStatus, updateBanner };
 }

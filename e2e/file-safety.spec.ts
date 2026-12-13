@@ -56,7 +56,7 @@ async function linkedFile(page: Page, initial = original) {
     });
   }, initial);
   await page.goto("/");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await page.getByRole("grid", { name: "JSON data table" }).waitFor();
 }
 const nameCell = (page: Page) =>

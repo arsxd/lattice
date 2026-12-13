@@ -8,7 +8,7 @@ async function open(page: Page) {
   );
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open…", exact: true }).click();
+  await page.getByRole("button", { name: /^(Open…|Open JSON file…)$/ }).click();
   await (
     await chooser
   ).setFiles({
