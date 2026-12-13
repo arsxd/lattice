@@ -24,6 +24,10 @@
   gap: 24px;
 }
 
+.home-screen-header {
+  text-align: center;
+}
+
 .home-screen-header h1 {
   margin: 0 0 8px;
   font-size: clamp(24px, 3vw, 28px);
@@ -33,7 +37,7 @@
 }
 
 .home-screen-description {
-  margin: 0;
+  margin: 0 auto;
   max-width: 560px;
   color: var(--muted);
   font-size: 14px;
@@ -125,6 +129,7 @@
 .home-screen-recovery {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 8px 12px;
   font-size: 12px;
