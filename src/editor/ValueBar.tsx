@@ -1,54 +1,6 @@
 import { ColumnMenuChevron, TableIcon } from "../grid/SheetIcons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-type ValueType = "string" | "number" | "boolean" | "null" | "absent" | "complex";
-
-function detectValueType(raw: string): ValueType {
-  const t = raw.trim();
-  if (t === "") return "absent";
-  if (t === "null") return "null";
-  if (t === "true" || t === "false") return "boolean";
-  if (t.startsWith('"') && t.endsWith('"') && t.length >= 2) return "string";
-  if (t.startsWith("{") || t.startsWith("[")) return "complex";
-  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(t)) return "number";
-  return "string";
-}
-
-function convertValueType(
-  raw: string,
-  nextType: Exclude<ValueType, "complex">,
-): string {
-  if (nextType === "absent") return "";
-  if (nextType === "null") return "null";
-  const t = raw.trim();
-  let unquoted = t;
-  if (t.startsWith('"') && t.endsWith('"') && t.length >= 2) {
-    try {
-      const parsed = JSON.parse(t);
-      if (typeof parsed === "string") unquoted = parsed;
-    } catch {
-      /* Keep raw text when draft is invalid JSON. */
-    }
-  }
-  if (nextType === "boolean") {
-    return unquoted === "false" ||
-      unquoted === "0" ||
-      unquoted === "" ||
-      t === "null"
-      ? "false"
-      : "true";
-  }
-  if (nextType === "number") {
-    const candidate = unquoted.trim();
-    return /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(candidate)
-      ? candidate
-      : "0";
-  }
-  if (t.startsWith('"') && t.endsWith('"') && t.length >= 2) return t;
-  if (t === "") return '""';
-  return JSON.stringify(t);
-}
-
 type Props = {
   address: string;
   caption?: string;
@@ -193,29 +145,6 @@ function ValueBarEditor({
       }}
     >
       {address && <output aria-label="Cell address">{address}</output>}
-      {!readOnly && !caption && detectValueType(draft) !== "complex" && (
-        <select
-          className="value-bar-type"
-          aria-label="Value type"
-          title="JSON value type"
-          value={detectValueType(draft)}
-          onChange={(e) => {
-            const next = convertValueType(
-              draftRef.current,
-              e.target.value as Exclude<ValueType, "complex">,
-            );
-            draftRef.current = next;
-            setDraft(next);
-            void commit();
-          }}
-        >
-          <option value="string">String</option>
-          <option value="number">Number</option>
-          <option value="boolean">Boolean</option>
-          <option value="null">null</option>
-          <option value="absent">Absent</option>
-        </select>
-      )}
       <label className="sr-only" htmlFor="cell-value">
         {caption ?? (readOnly ? "Preview" : "Value")}
       </label>
