@@ -1170,24 +1170,32 @@ select optgroup {
 }
 
 .welcome-install {
-  margin-top: 28px;
-  padding-top: 20px;
+  margin-top: 0;
+  padding: 10px 24px;
   border-top: 1px solid var(--line);
+  background: var(--selection);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
 }
 .welcome-install strong {
   font-weight: 600;
 }
 .welcome-install p {
-  max-width: 440px;
-  margin: 6px auto 12px;
+  margin: 0;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.7;
+  line-height: 1.5;
+  flex: 1 1 280px;
 }
 .welcome-install-actions {
   display: flex;
-  justify-content: center;
+  align-items: center;
   gap: 10px;
+  margin-left: auto;
 }
 
 .cell-value.empty-value {
