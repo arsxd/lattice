@@ -23,17 +23,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.value-bar-type {
-  flex: none;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--selection);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 500;
-}
 .value-bar label,
 .value-bar-caption {
   display: flex;
