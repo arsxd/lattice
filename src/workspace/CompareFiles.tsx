@@ -1,6 +1,10 @@
+import type { CopyRegion } from "../editor/alignedJson";
+import ReviewFormatWorker from "../editor/reviewFormat.worker?worker&inline";
 import {
   useEffect,
   useLayoutEffect,
+  useImperativeHandle,
+  type Ref,
   useMemo,
   useRef,
   useState,
@@ -695,13 +699,18 @@ function FilePane({
 }
 
 export function CompareFiles({
+  active,
+  closeRef,
+  onDirtyChange,
   dark,
   onClose,
 }: {
   dark: boolean;
   onClose: () => void;
+  active: boolean;
+  closeRef: Ref<() => void>;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const [discardSides, setDiscardSides] = useState<Side[]>();
@@ -745,6 +754,54 @@ export function CompareFiles({
     if (ready && !ignoreFormatting) setEditablePair(filePair);
   }, [ready, ignoreFormatting, filePair]);
   const showTable = mode === "table";
+  const copying = useRef<Worker | null>(null);
+  const [copyPending, setCopyPending] = useState(false);
+  useLayoutEffect(() => {
+    setCopyPending(false);
+    return () => {
+      copying.current?.terminate();
+      copying.current = null;
+    };
+  }, [leftFile, rightFile, ignoreFormatting, showTable, left.busy, right.busy]);
+
+  function copyBlock(copy: CopyRegion) {
+    if (!leftFile || !rightFile || copying.current || left.busy || right.busy)
+      return;
+    const destination = copy.forward ? right : left;
+    const worker = new ReviewFormatWorker();
+    copying.current = worker;
+    setCopyPending(true);
+    destination.setError("");
+    const finish = (text: unknown) => {
+      if (copying.current !== worker) return;
+      worker.terminate();
+      copying.current = null;
+      setCopyPending(false);
+      if (typeof text === "string") destination.edit(text);
+      else
+        destination.setError(
+          "Could not copy this change. Both files are unchanged.",
+        );
+    };
+    worker.onmessage = (event) => finish(event.data);
+    worker.onerror = () => finish(null);
+    worker.postMessage({ before: leftFile.text, after: rightFile.text, copy });
+  }
+
+  const unsaved =
+    leftFile?.text !== leftFile?.doc.text ||
+    rightFile?.text !== rightFile?.doc.text;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+  useLayoutEffect(() => onDirtyChange(unsaved), [unsaved, onDirtyChange]);
+  useImperativeHandle(closeRef, () => close);
   const projecting = left.busy || right.busy;
   const tableMatch = useMemo(
     () =>
@@ -759,12 +816,6 @@ export function CompareFiles({
     tableMatch?.options.find((option) => matchKey(option) === keyValue) ??
     tableMatch?.options.find((option) => option.kind === "object");
   const aligned = key && tableMatch?.align(key);
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-
   useLayoutEffect(() => {
     if (!discardSides) return;
     const element = discardDialog.current;
@@ -809,16 +860,14 @@ export function CompareFiles({
 
   return (
     <>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the dialog contains native file drop handling and accessible picker buttons */}
-      <dialog
-        ref={dialog}
-        className="compare-files-dialog"
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the panel contains native file drop handling and accessible picker buttons */}
+      <section
+        id="compare-panel"
+        role="tabpanel"
+        hidden={!active}
+        aria-labelledby="document-tab-compare"
+        className="compare-files-panel"
         data-view={!ready ? "setup" : showTable ? "table" : "changes"}
-        aria-labelledby="compare-files-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          close();
-        }}
         onDragEnter={(event) => {
           if (event.dataTransfer.types.includes("Files")) {
             event.preventDefault();
@@ -876,7 +925,7 @@ export function CompareFiles({
                   aria-checked={ignoreFormatting}
                   title={
                     ignoreFormatting
-                      ? "Keys are aligned within each object. Turn off to see the original order, edit or copy changes."
+                      ? "Keys are aligned within each object. Use the arrows to copy changes. Turn off to edit original text."
                       : "Align matching keys and ignore formatting differences"
                   }
                   onClick={() => {
@@ -892,9 +941,6 @@ export function CompareFiles({
                   Formatting comparison unavailable. Showing exact text.
                 </span>
               )}
-              <button disabled={left.busy || right.busy} onClick={close}>
-                Close comparison
-              </button>
             </div>
           </header>
           {ready && showTable && (
@@ -1017,6 +1063,7 @@ export function CompareFiles({
               )}
               {!showTable && ignoreFormatting && (
                 <ReviewDiff
+                  key={filePair}
                   before={leftFile.text}
                   after={rightFile.text}
                   beforeLabel="Left file"
@@ -1025,6 +1072,11 @@ export function CompareFiles({
                   readOnly
                   compact
                   alignKeys
+                  onCopyRegion={
+                    left.busy || right.busy || copyPending
+                      ? undefined
+                      : copyBlock
+                  }
                   hideFormatSwitch
                   onFormattingUnavailable={() =>
                     setFormattingUnavailableFor(filePair)
@@ -1039,7 +1091,7 @@ export function CompareFiles({
             </div>
           )}
         </div>
-      </dialog>
+      </section>
       {discardSides && (
         <dialog
           ref={discardDialog}

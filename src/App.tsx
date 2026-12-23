@@ -251,7 +251,20 @@ export default function App() {
   const [findDraft, setFindDraft] = useState(initialQuery.search);
   const [operationBusy, setBusy] = useState(false);
   const [openingFile, setOpeningFile] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [comparingFiles, setComparingFiles] = useState(false);
+  const [comparisonDirty, setComparisonDirty] = useState(false);
+  const comparisonClose = useRef<(() => void) | null>(null);
+  function openComparison() {
+    setComparisonOpen(true);
+    setComparingFiles(true);
+    setShortcutHints(null);
+  }
+  function closeComparison() {
+    setComparisonOpen(false);
+    setComparingFiles(false);
+    setComparisonDirty(false);
+  }
   const [mergingFiles, setMergingFiles] = useState(false);
   // The latest view and selection, for async code that outlives a render.
   const shown = useRef<{
@@ -543,7 +556,7 @@ export default function App() {
       strip.removeEventListener("scroll", measure);
     };
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- refresh the observed tabs after documents are opened or closed
-  }, [tabVersion, !!doc]);
+  }, [tabVersion, !!doc, comparisonOpen]);
   useLayoutEffect(() => {
     const strip = documentStrip.current;
     const active = strip?.querySelector(".document-tab-item.active");
@@ -554,7 +567,7 @@ export default function App() {
     else if (tab.right > viewport.right)
       strip.scrollLeft += tab.right - viewport.right;
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- reveal the active tab when it changes or scroll controls appear
-  }, [activeId, documentScroll.overflow]);
+  }, [activeId, comparingFiles, documentScroll.overflow]);
   function scrollDocumentTabs(direction: -1 | 1) {
     const strip = documentStrip.current;
     if (!strip) return;
@@ -764,7 +777,7 @@ export default function App() {
   const [smallScreenNoticeDismissed, setSmallScreenNoticeDismissed] =
     useState(false);
   const { installPrompt, updateStatus, updateBanner } = useOfflineApp(
-    sessions.current.size === 0 && !operationBusy && !anyDirty,
+    !comparisonOpen && sessions.current.size === 0 && !operationBusy && !anyDirty,
   );
   const latest = useRef({ dirty: anyDirty, busy: operationBusy });
   latest.current = { dirty: anyDirty, busy: operationBusy };
@@ -796,7 +809,8 @@ export default function App() {
     const current = currentSnapshot.current;
     if (current) sessions.current.set(current.id, current);
   }
-  function activate(s: Session) {
+  function activate(s: Session, keepComparison = false) {
+    if (!keepComparison) setComparingFiles(false);
     ++request.current;
     ++selectionRequest.current;
     client.current = s.client;
@@ -828,7 +842,12 @@ export default function App() {
     setNotice("");
   }
   function switchDocument(id: string) {
-    if (busy || editing || discardPrompt || id === activeId) return;
+    if (busy || editing || discardPrompt) return;
+    if (id === "compare") return openComparison();
+    if (id === activeId) {
+      setComparingFiles(false);
+      return;
+    }
     remember();
     const next = sessions.current.get(id);
     if (next) activate(next);
@@ -853,8 +872,9 @@ export default function App() {
       sourceTableScroll.current.delete(id);
       if (id === activeId) {
         const next = [...sessions.current.values()].at(-1);
-        if (next) activate(next);
+        if (next) activate(next, comparingFiles);
         else {
+          setComparingFiles(comparisonOpen);
           client.current = null;
           setActiveId("");
           setDoc(null);
@@ -2900,9 +2920,17 @@ export default function App() {
         ? `calc(100vw - ${rightWidth + 365}px)`
         : "calc(100vw - 365px)",
   };
+  const tabs = [...sessions.current.values()].map((session) => ({
+    id: session.id,
+    name: session.id === activeId ? doc?.name ?? session.doc.name : session.doc.name,
+    dirty: session.id === activeId ? dirty : sessionDirty(session),
+  }));
+  if (comparisonOpen) tabs.push({ id: "compare", name: "Compare JSON", dirty: comparisonDirty });
+  const selectedTab = comparingFiles ? "compare" : activeId;
   const workspaceView = (
     <div
       className="app-shell"
+      data-comparing={comparingFiles || undefined}
       onClickCapture={(e) => {
         if (suppressPointerClick.current && !replayingClick.current) {
           e.preventDefault();
@@ -2914,7 +2942,7 @@ export default function App() {
         suppressPointerClick.current = false;
       }}
       onPointerDownCapture={(e) => {
-        if (mode !== "table") {
+        if (comparingFiles || mode !== "table") {
           suppressPointerClick.current = false;
           return;
         }
@@ -3118,7 +3146,7 @@ export default function App() {
         {operationBusy && (
           <span className="activity" role="status" aria-label="Working" />
         )}
-        {doc && (
+        {(doc || comparisonOpen) && (
           <>
             <span className="divider" />
             <button
@@ -3137,6 +3165,12 @@ export default function App() {
             >
               Open…
             </button>
+            {!comparisonOpen && (
+              <button disabled={busy || !!editing} onClick={openComparison} aria-label="Compare JSON">
+                Compare
+              </button>
+            )}
+            {!comparingFiles && <>
             <button
               onClick={() => void save()}
               disabled={busy || !doc || !!view?.diagnostics.length || sourceDirty}
@@ -3182,10 +3216,11 @@ export default function App() {
             >
               <NavigationIcon name="redo" size={18} />
             </button>
+            </>}
           </>
         )}
         <div className="spacer" />
-        {doc ? (
+        {doc && !comparingFiles ? (
           <button
             ref={reloadButton}
             disabled={busy || !doc}
@@ -3332,14 +3367,14 @@ export default function App() {
           Opening JSON…
         </div>
       )}
-      {!doc ? (
+      {!doc && !comparisonOpen ? (
         <>
           {updateBanner}
           <div className="home-screen-scroll">
             <HomeScreen
               webClient
               busy={busy}
-              onCompare={() => setComparingFiles(true)}
+              onCompare={openComparison}
               onMerge={() => setMergingFiles(true)}
               onOpen={() => void open()}
               onNew={() =>
@@ -3364,7 +3399,7 @@ export default function App() {
             className="document-tab"
             data-show-mnemonics={!!shortcutHints || undefined}
           >
-            <div
+            {!comparingFiles && <div
               className={`browse-tab-slot ${outlineVisible ? "expanded" : ""}`}
               style={outlineVisible ? browsePaneStyle : undefined}
             >
@@ -3379,7 +3414,7 @@ export default function App() {
                 <NavigationIcon name="browse" />
                 <MnemonicLabel label="Browse" letter="O" />
               </button>
-            </div>
+            </div>}
             <div className="document-tab-strip">
               <div
                 ref={documentStrip}
@@ -3391,22 +3426,22 @@ export default function App() {
                   className="sr-only"
                   role="tablist"
                   aria-label="Open documents"
-                  aria-owns={[...sessions.current.keys()]
-                    .map((id) => `document-tab-${id}`)
+                  aria-owns={tabs.map((tab) => `document-tab-${tab.id}`)
                     .join(" ")}
                 />
-                {[...sessions.current.values()].map((s) => (
+                {tabs.map((s) => (
                   <div
-                    className={`document-tab-item ${s.id === activeId ? "active" : ""}`}
+                    className={`document-tab-item ${s.id === selectedTab ? "active" : ""}`}
                     key={s.id}
                   >
                     <button
                       id={`document-tab-${s.id}`}
                       role="tab"
-                      aria-selected={s.id === activeId}
-                      tabIndex={s.id === activeId ? 0 : -1}
+                      aria-controls={s.id === "compare" ? "compare-panel" : undefined}
+                      aria-selected={s.id === selectedTab}
+                      tabIndex={s.id === selectedTab ? 0 : -1}
                       onKeyDown={(e) => {
-                        const ids = [...sessions.current.keys()];
+                        const ids = tabs.map((tab) => tab.id);
                         let index = ids.indexOf(s.id);
                         if (e.key === "ArrowRight")
                           index = (index + 1) % ids.length;
@@ -3428,8 +3463,8 @@ export default function App() {
                       disabled={busy || !!editing}
                       onClick={() => switchDocument(s.id)}
                     >
-                      {s.id === activeId ? doc.name : s.doc.name}
-                      {(s.id === activeId ? dirty : sessionDirty(s)) && (
+                      {s.name}
+                      {s.dirty && (
                         <span
                           aria-label="Unsaved changes"
                           className="dirty-dot"
@@ -3440,9 +3475,9 @@ export default function App() {
                       )}
                     </button>
                     <button
-                      aria-label={`Close ${s.id === activeId ? doc.name : s.doc.name}`}
+                      aria-label={s.id === "compare" ? "Close comparison" : `Close ${s.name}`}
                       disabled={busy || !!editing}
-                      onClick={() => void closeDocument(s.id)}
+                      onClick={() => s.id === "compare" ? comparisonClose.current?.() : void closeDocument(s.id)}
                     >
                       ×
                     </button>
@@ -3474,6 +3509,7 @@ export default function App() {
                 </div>
               )}
             </div>
+            {!comparingFiles && <>
             <button
               disabled={
                 busy ||
@@ -3513,7 +3549,9 @@ export default function App() {
                 <MnemonicLabel label="Details" letter="L" />
               </button>
             )}
+            </>}
           </div>
+          {doc && <>
           <main className="workspace">
             <aside
               className="outline"
@@ -5003,9 +5041,18 @@ export default function App() {
             {updateStatus}
             {recoverySetting}
           </footer>
+          </>}
         </>
       )}
-      {comparingFiles && <CompareFiles dark={dark} onClose={() => setComparingFiles(false)} />}
+      {comparisonOpen && (
+        <CompareFiles
+          dark={dark}
+          active={comparingFiles}
+          closeRef={comparisonClose}
+          onDirtyChange={setComparisonDirty}
+          onClose={closeComparison}
+        />
+      )}
       {mergingFiles && (
         <MergeFiles
           dark={dark}

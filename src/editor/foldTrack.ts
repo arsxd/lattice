@@ -1,4 +1,9 @@
-import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  type Text,
+} from "@codemirror/state";
 import { EditorView, ViewPlugin, GutterMarker, gutter } from "@codemirror/view";
 import {
   foldable,
@@ -8,6 +13,55 @@ import {
   syntaxTree,
 } from "@codemirror/language";
 import { sourceFolding } from "./sourceFocus";
+
+// CodeMirror parses incrementally. A visible opening delimiter can have its
+// closing delimiter far outside the parsed viewport. Index matched pairs once
+// per immutable document when the syntax tree cannot supply a fold.
+const pairs = new WeakMap<Text, Map<number, number>>();
+export function bracketPairs(doc: Text) {
+  const cached = pairs.get(doc);
+  if (cached) return cached;
+  const result = new Map<number, number>();
+  const stack: { from: number; close: string }[] = [];
+  let offset = 0,
+    quoted = false,
+    escape = false;
+  for (const part of doc.iter()) {
+    for (let i = 0; i < part.length; i++) {
+      const ch = part[i];
+      if (quoted) {
+        if (escape) escape = false;
+        else if (ch === "\\") escape = true;
+        else if (ch === '"') quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === "{" || ch === "[")
+        stack.push({ from: offset + i + 1, close: ch === "{" ? "}" : "]" });
+      else if (ch === "}" || ch === "]") {
+        const open = stack.pop();
+        if (open?.close === ch) result.set(open.from, offset + i);
+        else stack.length = 0;
+      }
+    }
+    offset += part.length;
+  }
+  pairs.set(doc, result);
+  return result;
+}
+
+function section(state: EditorState, from: number, to: number) {
+  const parsed = foldable(state, from, to);
+  if (parsed || from === to || to === state.doc.length) return parsed;
+  const text = state.doc.sliceString(from, to);
+  if (!text.includes("{") && !text.includes("[")) return parsed;
+  const matches = bracketPairs(state.doc);
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "{" && text[i] !== "[") continue;
+    const start = from + i + 1;
+    const end = matches.get(start);
+    if (end !== undefined && end > to) return { from: start, to: end };
+  }
+  return parsed;
+}
 
 function enclosingBlock(state: EditorState, pos: number) {
   const tree = syntaxTree(state);
@@ -114,7 +168,7 @@ const sourceFolds = gutter({
     const { state } = view;
     const row = state.doc.lineAt(line.from);
     const folded = foldedOnLine(state, row.from, row.to);
-    const open = !folded && foldable(state, row.from, row.to);
+    const open = !folded && section(state, row.from, row.to);
     const firstToken = row.from + (row.text.match(/^\s*/)?.[0].length ?? 0);
     const block = enclosingBlock(state, firstToken);
     if (!folded && !open && !block) return null;
@@ -167,7 +221,7 @@ const sourceFolds = gutter({
       const row = view.state.doc.lineAt(line.from);
       const range = foldedOnLine(view.state, row.from, row.to)
         ? { from: row.to, to: row.to }
-        : foldable(view.state, row.from, row.to);
+        : section(view.state, row.from, row.to);
       const current = view.state.field(hoveredFold);
       if (range && (current?.from !== range.from || current.to !== range.to))
         view.dispatch({ effects: setHoveredFold.of(range) });
@@ -176,7 +230,7 @@ const sourceFolds = gutter({
     click(view, line) {
       const row = view.state.doc.lineAt(line.from);
       const folded = foldedOnLine(view.state, row.from, row.to);
-      const range = folded || foldable(view.state, row.from, row.to);
+      const range = folded || section(view.state, row.from, row.to);
       if (!range) return false;
       view.dispatch({
         effects: [

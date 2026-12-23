@@ -1,3 +1,5 @@
+import { copyActions } from "./copyActions";
+import type { CopyRegion } from "./alignedJson";
 import { foldTrack } from "./foldTrack";
 import { createPortal } from "react-dom";
 import { editorTheme } from "./editorTheme";
@@ -97,6 +99,7 @@ type ReviewProps = {
   compact?: boolean;
   hideFormatSwitch?: boolean;
   alignKeys?: boolean;
+  onCopyRegion?: (region: CopyRegion) => void;
   startInExactText?: boolean;
   onFormattingUnavailable?: () => void;
   before: string;
@@ -233,6 +236,7 @@ export default function ReviewDiff(props: ReviewProps) {
           }
           preview
           alignKeys={props.alignKeys}
+          onCopyRegion={draft === after ? props.onCopyRegion : undefined}
           compact={props.compact}
           formattingOnly={before !== draft && preview.before === preview.after}
           controls={
@@ -271,6 +275,7 @@ function ComparisonView({
   compact = false,
   preview = false,
   alignKeys = false,
+  onCopyRegion,
   formattingOnly = false,
   controls,
   sourceContext,
@@ -283,6 +288,8 @@ function ComparisonView({
 }) {
   const parent = useRef<HTMLDivElement>(null),
     merge = useRef<MergeView | null>(null);
+  const copy = useRef(onCopyRegion);
+  copy.current = onCopyRegion;
   const callbacks = useRef({ onChange, onApply });
   callbacks.current = { onChange, onApply };
   const initialText = useRef(initialDraft ?? after);
@@ -408,8 +415,21 @@ function ComparisonView({
           }),
         ],
       },
-      revertControls: preview || readOnly ? undefined : "a-to-b",
+      revertControls:
+        (preview || readOnly) && !onCopyRegion ? undefined : "a-to-b",
       renderRevertControl: () => {
+        if (alignKeys)
+          return copyActions((index, forward) => {
+            const view = merge.current;
+            const chunk = view?.chunks[index];
+            if (!view || !chunk) return;
+            const doc = view.a.state.doc;
+            const first = doc.lineAt(Math.min(chunk.fromA, doc.length)).number;
+            const last = doc.lineAt(
+              Math.min(doc.length, Math.max(chunk.fromA, chunk.toA - 1)),
+            ).number;
+            copy.current?.({ first, last, forward });
+          });
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = "→";
@@ -573,9 +593,10 @@ function ComparisonView({
       ]),
     });
     view.reconfigure({
-      revertControls: locked || comparisonLimited ? undefined : "a-to-b",
+      revertControls:
+        (locked && !onCopyRegion) || comparisonLimited ? undefined : "a-to-b",
     });
-  }, [busy, applying, comparisonLimited, preview, readOnly]);
+  }, [busy, applying, comparisonLimited, preview, readOnly, onCopyRegion]);
   useEffect(() => {
     if (comparisonLimited)
       merge.current?.reconfigure({
@@ -668,7 +689,10 @@ function ComparisonView({
     </button>
   );
   return (
-    <section className="diff-review" hidden={hidden}>
+    <section
+      className={alignKeys ? "diff-review compare-source" : "diff-review"}
+      hidden={hidden}
+    >
       {!sourceContext && (
         <div className="diff-tools">
           <span>
