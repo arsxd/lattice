@@ -180,3 +180,42 @@ export function compareReviewText(
   if (!piece(middleA[1], middleB[1])) return { changes: [], complete: false };
   return { changes, complete: true };
 }
+
+// Aligned rows have a known correspondence. No edit-distance search or timeout.
+export function alignedChanges(a: string, b: string) {
+  const changes: Change[] = [];
+  let x = 0,
+    y = 0;
+  while (x < a.length || y < b.length) {
+    const endA = a.indexOf("\n", x),
+      endB = b.indexOf("\n", y);
+    const nextA = endA < 0 ? a.length : endA;
+    const nextB = endB < 0 ? b.length : endB;
+    let i = x,
+      j = y,
+      u = nextA,
+      v = nextB;
+    while (i < u && j < v && a[i] === b[j]) {
+      i++;
+      j++;
+    }
+    while (u > i && v > j && a[u - 1] === b[v - 1]) {
+      u--;
+      v--;
+    }
+    if (i !== u || j !== v) {
+      if (i > x && /[\uD800-\uDBFF]/.test(a[i - 1])) {
+        i--;
+        j--;
+      }
+      if (u < nextA && /[\uDC00-\uDFFF]/.test(a[u])) {
+        u++;
+        v++;
+      }
+      changes.push(new Change(i, u, j, v));
+    }
+    x = nextA + 1;
+    y = nextB + 1;
+  }
+  return changes;
+}

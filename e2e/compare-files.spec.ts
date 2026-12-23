@@ -72,3 +72,35 @@ test("home comparison keeps same-name files on their own side", async ({
     page.getByRole("button", { name: "Open JSON file…", exact: true }),
   ).toBeVisible();
 });
+
+test("Compare aligns nested keys, mirrors folds and reveals the next edit", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Compare JSON", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Compare JSON" });
+  for (const [side, source] of [
+    ["Left", '{"a":{"n":123,"keep":true},"b":1}'],
+    ["Right", '{"b":1,"a":{"keep":true,"n":124}}'],
+  ]) {
+    await dialog
+      .getByRole("region", { name: side + " file", exact: true })
+      .locator("input[type=file]")
+      .setInputFiles({
+        name: side + ".json",
+        mimeType: "application/json",
+        buffer: Buffer.from(source),
+      });
+  }
+  const panes = dialog.locator(".cm-mergeViewEditor");
+  await expect(dialog.locator(".cm-changedText")).toHaveCount(2);
+  const n = dialog.locator(".cm-line").filter({ hasText: '"n":' });
+  await expect(n).toHaveCount(2);
+  expect((await n.nth(0).boundingBox())?.y).toBe(
+    (await n.nth(1).boundingBox())?.y,
+  );
+  await panes.first().locator(".fold-box.open").nth(1).click();
+  await expect(dialog.locator(".fold-box.closed")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Next change" }).click();
+  await expect(n).toHaveCount(2);
+});

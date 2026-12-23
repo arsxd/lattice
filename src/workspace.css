@@ -1580,7 +1580,7 @@ summary[aria-disabled="true"] {
     inset 0 var(--range-top, 0px) var(--accent);
 }
 
-.source-editor .source-fold-track {
+.source-fold-track.cm-gutter {
   width: 16px;
   background: var(--surface);
 }

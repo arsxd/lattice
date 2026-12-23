@@ -1,6 +1,7 @@
+import { foldTrack } from "./foldTrack";
 import { createPortal } from "react-dom";
 import { editorTheme } from "./editorTheme";
-import { compareReviewText } from "./reviewComparison";
+import { alignedChanges, compareReviewText } from "./reviewComparison";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReviewFormatWorker from "./reviewFormat.worker?worker&inline";
 import type { PreparedReview } from "./reviewFormat";
@@ -11,6 +12,7 @@ import {
   jumpToDiffRegion,
   mergeChoiceContextLines,
   pinDiffPositions,
+  pairedFolds,
   useDiffContext,
 } from "./diffContext";
 import {
@@ -94,6 +96,7 @@ type ReviewProps = {
   applyLabel?: string;
   compact?: boolean;
   hideFormatSwitch?: boolean;
+  alignKeys?: boolean;
   startInExactText?: boolean;
   onFormattingUnavailable?: () => void;
   before: string;
@@ -150,14 +153,14 @@ export default function ReviewDiff(props: ReviewProps) {
       worker.onmessage = ({ data }: MessageEvent<PreparedReview | null>) =>
         finish(data);
       worker.onerror = () => finish(null);
-      worker.postMessage({ before, after: draft });
+      worker.postMessage({ before, after: draft, alignKeys: props.alignKeys });
     }, 120);
     return () => {
       active = false;
       clearTimeout(timer);
       worker?.terminate();
     };
-  }, [showSource, before, draft]);
+  }, [showSource, before, draft, props.alignKeys]);
   const current = prepared?.before === before && prepared.draft === draft;
   const preview = current ? prepared.result : null;
   const exactText = mode === "text" || (mode === "json" && current && !preview);
@@ -229,6 +232,7 @@ export default function ReviewDiff(props: ReviewProps) {
             props.applyUnchangedDraft ? "Result preview" : props.afterLabel
           }
           preview
+          alignKeys={props.alignKeys}
           compact={props.compact}
           formattingOnly={before !== draft && preview.before === preview.after}
           controls={
@@ -266,6 +270,7 @@ function ComparisonView({
   applyLabel,
   compact = false,
   preview = false,
+  alignKeys = false,
   formattingOnly = false,
   controls,
   sourceContext,
@@ -326,6 +331,8 @@ function ComparisonView({
     const extensions = [
       ...(showSource ? sourceChoiceGutter : []),
       lineNumbers(),
+      foldTrack,
+      ...(preview && alignKeys ? [pairedFolds(merge)] : []),
       appearance.current.of(editorTheme(dark)),
       drawSelection(),
       restoreScopeDecorations,
@@ -462,6 +469,7 @@ function ComparisonView({
       collapseUnchanged: foldLines,
       diffConfig: {
         override: (a, b) => {
+          if (preview && alignKeys) return alignedChanges(a, b);
           const result = compareReviewText(a, b);
           if (showSource) {
             const changes = result.complete
@@ -671,7 +679,9 @@ function ComparisonView({
                   ? `Change ${active + 1} of ${count}`
                   : `${count} changed region${count === 1 ? "" : "s"}`
                 : formattingOnly
-                  ? "Formatting changes only"
+                  ? alignKeys
+                    ? "Same values · formatting or key order differs"
+                    : "Formatting changes only"
                   : "No changes"}
           </span>
           <button
@@ -689,7 +699,7 @@ function ComparisonView({
               {applyUnchangedDraft ? "Reset result" : "Discard draft"}
             </button>
           )}
-          {(!compact || count > 1) && (
+          {(!compact || count > 1 || (alignKeys && count > 0)) && (
             <div
               className="diff-navigation"
               role="group"
