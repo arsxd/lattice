@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { alignJson } from "../src/editor/alignedJson";
+import { alignJson, copyRegion } from "../src/editor/alignedJson";
 import { alignedChanges } from "../src/editor/reviewComparison";
 
 it("matches reordered keys under the same parent without rounding numbers", () => {
@@ -46,4 +46,31 @@ it("handles more than 8 MiB and 500k tokens with dense repeated changes", () => 
     "null]";
   const { before, after } = alignJson(text(1), text(2));
   expect(alignedChanges(before, after)).toHaveLength(60000);
+});
+
+it("copies a selected value in either direction while preserving unrelated text", () => {
+  const left = '{"a":{"id":9007199254740993,"keep":1},"b":2}';
+  const right = '\uFEFF{\r\n  "b": 7, "a": {"keep":4, "id": 3}\r\n}\r\n';
+  const range = { first: 3, last: 3 };
+  expect(copyRegion(left, right, { ...range, forward: true })).toBe(
+    right.replace('"id": 3', '"id": 9007199254740993'),
+  );
+  expect(copyRegion(left, right, { ...range, forward: false })).toBe(
+    left.replace("9007199254740993", "3"),
+  );
+});
+
+it("copies added and removed members, type changes and array inserts without losing neighbors", () => {
+  for (const [left, right] of [
+    ['{"a":{"x":[1,2]},"b":4}', '{"b":4}'],
+    ["[1,2,3]", "[1,3]"],
+    ['{"a":false}', '{"a":[{"b":true}]}'],
+    ['{"a":1}', '{"b":2}'],
+    ['{"a":{}}', '{"a":{"b":2,"c":3}}'],
+  ]) {
+    for (const forward of [true, false]) {
+      const result = copyRegion(left, right, { first: 1, last: 100, forward });
+      expect(JSON.parse(result)).toEqual(JSON.parse(forward ? left : right));
+    }
+  }
 });

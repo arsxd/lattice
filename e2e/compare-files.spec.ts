@@ -5,8 +5,12 @@ test("home comparison keeps same-name files on their own side", async ({
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Compare JSON", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Compare JSON" });
-  await dialog
+  await expect(page.getByRole("tab", { name: "Compare JSON" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const panel = page.getByRole("tabpanel", { name: "Compare JSON" });
+  await panel
     .getByRole("region", { name: "Left file", exact: true })
     .locator("input[type=file]")
     .setInputFiles({
@@ -15,10 +19,10 @@ test("home comparison keeps same-name files on their own side", async ({
       buffer: Buffer.from('[{"title":"Original"}]'),
     });
   await expect(
-    dialog.getByRole("textbox", { name: "Left JSON source" }),
+    panel.getByRole("textbox", { name: "Left JSON source" }),
   ).toContainText("Original");
   await expect(
-    dialog.getByRole("button", { name: "Open right file" }),
+    panel.getByRole("button", { name: "Open right file" }),
   ).toBeVisible();
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();
@@ -29,43 +33,43 @@ test("home comparison keeps same-name files on their own side", async ({
     );
     return data;
   });
-  await dialog
+  await panel
     .getByRole("region", { name: "Right file", exact: true })
     .dispatchEvent("drop", { dataTransfer: transfer });
   await expect(
-    dialog.getByRole("button", { name: "Source changes" }),
+    panel.getByRole("button", { name: "Source changes" }),
   ).toHaveAttribute("aria-pressed", "true");
-  const ignoreFormatting = dialog.getByRole("switch", {
+  const ignoreFormatting = panel.getByRole("switch", {
     name: "Ignore formatting",
   });
   await expect(ignoreFormatting).toHaveAttribute("aria-checked", "true");
   await expect(
-    dialog.getByRole("textbox", { name: "Right file", exact: true }),
+    panel.getByRole("textbox", { name: "Right file", exact: true }),
   ).toHaveAttribute("aria-readonly", "true");
   await ignoreFormatting.click();
   await expect(
-    dialog.getByRole("textbox", { name: "Right JSON source" }),
+    panel.getByRole("textbox", { name: "Right JSON source" }),
   ).toHaveAttribute("contenteditable", "true");
   await expect(
-    dialog.locator(".cm-merge-a .cm-changedText").first(),
+    panel.locator(".cm-merge-a .cm-changedText").first(),
   ).toBeVisible();
   await expect(
-    dialog.locator(".cm-merge-b .cm-changedText").first(),
+    panel.locator(".cm-merge-b .cm-changedText").first(),
   ).toBeVisible();
-  await dialog
+  await panel
     .getByRole("textbox", { name: "Left file label" })
     .fill("Baseline");
   await expect(
-    dialog.getByRole("textbox", { name: "Right file label" }),
+    panel.getByRole("textbox", { name: "Right file label" }),
   ).toBeEmpty();
-  await dialog.getByRole("button", { name: "Tables", exact: true }).click();
+  await panel.getByRole("button", { name: "Tables", exact: true }).click();
   await expect(
-    dialog.getByRole("grid", { name: "Left JSON table" }),
+    panel.getByRole("grid", { name: "Left JSON table" }),
   ).toContainText("Original");
   await expect(
-    dialog.getByRole("grid", { name: "Right JSON table" }),
+    panel.getByRole("grid", { name: "Right JSON table" }),
   ).toContainText("Updated");
-  await dialog
+  await page
     .getByRole("button", { name: "Close comparison", exact: true })
     .click();
   await expect(
@@ -78,12 +82,16 @@ test("Compare aligns nested keys, mirrors folds and reveals the next edit", asyn
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Compare JSON", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Compare JSON" });
+  await expect(page.getByRole("tab", { name: "Compare JSON" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const panel = page.getByRole("tabpanel", { name: "Compare JSON" });
   for (const [side, source] of [
     ["Left", '{"a":{"n":123,"keep":true},"b":1}'],
     ["Right", '{"b":1,"a":{"keep":true,"n":124}}'],
   ]) {
-    await dialog
+    await panel
       .getByRole("region", { name: side + " file", exact: true })
       .locator("input[type=file]")
       .setInputFiles({
@@ -92,15 +100,39 @@ test("Compare aligns nested keys, mirrors folds and reveals the next edit", asyn
         buffer: Buffer.from(source),
       });
   }
-  const panes = dialog.locator(".cm-mergeViewEditor");
-  await expect(dialog.locator(".cm-changedText")).toHaveCount(2);
-  const n = dialog.locator(".cm-line").filter({ hasText: '"n":' });
+  const panes = panel.locator(".cm-mergeViewEditor");
+  await expect(panel.locator(".cm-changedText")).toHaveCount(2);
+  const n = panel.locator(".cm-line").filter({ hasText: '"n":' });
   await expect(n).toHaveCount(2);
   expect((await n.nth(0).boundingBox())?.y).toBe(
     (await n.nth(1).boundingBox())?.y,
   );
   await panes.first().locator(".fold-box.open").nth(1).click();
-  await expect(dialog.locator(".fold-box.closed")).toHaveCount(2);
-  await dialog.getByRole("button", { name: "Next change" }).click();
+  await expect(panel.locator(".fold-box.closed")).toHaveCount(2);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "untitled.json" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(panel).toBeHidden();
+  await page.getByRole("tab", { name: "Compare JSON" }).click();
+  await expect(panel.locator(".fold-box.closed")).toHaveCount(2);
+  await panel.getByRole("button", { name: "Next change" }).click();
   await expect(n).toHaveCount(2);
+  await expect(
+    panel.getByRole("button", { name: "Copy block to left" }),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Copy block to right" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Save right file" }),
+  ).toBeEnabled();
+  await expect(
+    panel.getByRole("button", { name: "Save left file" }),
+  ).toBeDisabled();
+  await expect(panel.locator(".cm-changedText")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close comparison" }).click();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await panel.getByRole("switch", { name: "Ignore formatting" }).click();
+  await expect(
+    panel.getByRole("textbox", { name: "Right JSON source" }),
+  ).toContainText('{"b":1,"a":{"keep":true,"n":123}}');
 });

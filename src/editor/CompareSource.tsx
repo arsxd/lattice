@@ -1,3 +1,4 @@
+import { copyActions } from "./copyActions";
 import { foldTrack } from "./foldTrack";
 import { useEffect, useRef, useState } from "react";
 import { MergeView } from "@codemirror/merge";
@@ -225,44 +226,27 @@ export function CompareSource({
       gutter: true,
       collapseUnchanged: diffContextLines,
       revertControls: "a-to-b",
-      renderRevertControl: () => {
-        const actions = document.createElement("div");
-        actions.className = "compare-copy-actions";
-        actions.addEventListener("mousedown", (event) =>
-          event.stopPropagation(),
-        );
-        for (const forward of [false, true]) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = forward ? "→" : "←";
-          button.title = forward ? "Copy block to right" : "Copy block to left";
-          button.setAttribute("aria-label", button.title);
-          button.onclick = (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const comparison = merge.current;
-            const chunk = comparison?.chunks[Number(actions.dataset.chunk)];
-            if (!comparison || !chunk || !complete) return;
-            const from = forward ? comparison.a : comparison.b;
-            const to = forward ? comparison.b : comparison.a;
-            if (to.state.readOnly) return;
-            const range = forward
-              ? chunk
-              : {
-                  fromA: chunk.fromB,
-                  toA: chunk.toB,
-                  fromB: chunk.fromA,
-                  toB: chunk.toA,
-                };
-            to.dispatch({
-              changes: sourceRestoreChange(from.state.doc, to.state.doc, range),
-              userEvent: "input.copyChange",
-            });
-          };
-          actions.append(button);
-        }
-        return actions;
-      },
+      renderRevertControl: () =>
+        copyActions((index, forward) => {
+          const comparison = merge.current;
+          const chunk = comparison?.chunks[index];
+          if (!comparison || !chunk || !complete) return;
+          const from = forward ? comparison.a : comparison.b;
+          const to = forward ? comparison.b : comparison.a;
+          if (to.state.readOnly) return;
+          const range = forward
+            ? chunk
+            : {
+                fromA: chunk.fromB,
+                toA: chunk.toB,
+                fromB: chunk.fromA,
+                toB: chunk.toA,
+              };
+          to.dispatch({
+            changes: sourceRestoreChange(from.state.doc, to.state.doc, range),
+            userEvent: "input.copyChange",
+          });
+        }),
       diffConfig: {
         override: (before, after) => {
           const result = compareReviewText(before, after);

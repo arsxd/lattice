@@ -1,18 +1,14 @@
-.compare-files-dialog {
-  margin: 0;
-  inset: 0;
-  width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  border: 0;
-  color: var(--text);
-  background: var(--surface);
+.app-shell[data-comparing] > :is(.workspace, .sheet-tabs, .status),
+.compare-files-panel[hidden] {
+  display: none;
 }
 
-.compare-files-dialog::backdrop {
-  background: #0006;
+.compare-files-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  color: var(--text);
+  background: var(--surface);
 }
 
 .compare-files-content,
@@ -74,7 +70,7 @@
   min-height: 0;
 }
 
-.compare-files-dialog:is([data-view="table"], [data-view="setup"])
+.compare-files-panel:is([data-view="table"], [data-view="setup"])
   .compare-file-panes {
   flex: 1;
 }
@@ -145,7 +141,7 @@
 }
 
 @media (max-width: 620px) {
-  .compare-files-dialog:is([data-view="table"], [data-view="setup"])
+  .compare-files-panel:is([data-view="table"], [data-view="setup"])
     .compare-file-panes {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -155,7 +151,7 @@
     flex-wrap: wrap;
   }
 
-  .compare-files-dialog:is([data-view="table"], [data-view="setup"])
+  .compare-files-panel:is([data-view="table"], [data-view="setup"])
     .compare-file-pane
     + .compare-file-pane {
     border-inline-start: 0;
@@ -378,7 +374,7 @@
   font: inherit;
 }
 
-.compare-files-dialog .diff-tools {
+.compare-files-panel .diff-tools {
   flex-wrap: wrap;
 }
 

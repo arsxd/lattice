@@ -81,7 +81,7 @@ export function HomeScreen({
                 Compare JSON
               </span>
               <span id="home-task-compare-desc" className="home-task-desc">
-                Compare two JSON files side by side in tables or source
+                Compare two JSON files side by side in a Lattice tab
               </span>
             </button>
             <button
