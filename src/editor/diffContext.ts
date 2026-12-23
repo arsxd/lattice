@@ -1,3 +1,5 @@
+import type { StateEffect } from "@codemirror/state";
+import { foldEffect, foldedRanges, unfoldEffect } from "@codemirror/language";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Change, uncollapseUnchanged, type MergeView } from "@codemirror/merge";
 import { EditorView } from "@codemirror/view";
@@ -127,9 +129,15 @@ function revealRegion(view: MergeView, index: number, select = false) {
   ] as const) {
     const start = Math.max(0, Math.min(from, editor.state.doc.length));
     const end = Math.max(start, Math.min(to, editor.state.doc.length));
+    const effects: StateEffect<unknown>[] = [
+      EditorView.scrollIntoView(start, { y: "center" }),
+    ];
+    foldedRanges(editor.state).between(start, end, (from, to) => {
+      effects.push(unfoldEffect.of({ from, to }));
+    });
     editor.dispatch({
       selection: select ? { anchor: end, head: start } : undefined,
-      effects: EditorView.scrollIntoView(start, { y: "center" }),
+      effects,
     });
   }
   if (!select) return;
@@ -137,4 +145,46 @@ function revealRegion(view: MergeView, index: number, select = false) {
     (change) => change.fromB === change.toB,
   );
   (removedOnly ? view.a : view.b).focus();
+}
+
+// The aligned preview has identical row numbers on both sides. Mirror folds
+// only for matching containers, never by offset in editable source text.
+export function pairedFolds(merge: RefObject<MergeView | null>) {
+  let syncing = false;
+  return EditorView.updateListener.of((update) => {
+    const view = merge.current;
+    if (!view || syncing || update.docChanged) return;
+    const other = update.view === view.a ? view.b : view.a;
+    const doc = update.state.doc;
+    for (const tr of update.transactions)
+      for (const effect of tr.effects) {
+        if (!effect.is(foldEffect) && !effect.is(unfoldEffect)) continue;
+        const { from, to } = effect.value;
+        const start = doc.lineAt(from),
+          end = doc.lineAt(to);
+        const target = other.state.doc.line(start.number);
+        const last = other.state.doc.line(end.number);
+        const open = start.text.trimEnd().at(-1);
+        if (
+          (open !== "[" && open !== "{") ||
+          target.text.trimEnd().at(-1) !== open ||
+          last.text.trimStart()[0] !== (open === "[" ? "]" : "}")
+        )
+          continue;
+        const range = {
+          from: target.to,
+          to: last.from + last.text.search(/\S/),
+        };
+        const action = effect.is(foldEffect) ? foldEffect : unfoldEffect;
+        queueMicrotask(() => {
+          if (merge.current !== view) return;
+          syncing = true;
+          try {
+            other.dispatch({ effects: action.of(range) });
+          } finally {
+            syncing = false;
+          }
+        });
+      }
+  });
 }

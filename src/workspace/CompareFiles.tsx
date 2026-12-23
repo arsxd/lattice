@@ -739,6 +739,11 @@ export function CompareFiles({
   const filePair = `${leftFile?.id}:${rightFile?.id}`;
   const formattingUnavailable = formattingUnavailableFor === filePair;
   const ignoreFormatting = preferIgnoredFormatting && !formattingUnavailable;
+  // Defer the editable text diff until it is requested, then keep its undo history.
+  const [editablePair, setEditablePair] = useState<string>();
+  useEffect(() => {
+    if (ready && !ignoreFormatting) setEditablePair(filePair);
+  }, [ready, ignoreFormatting, filePair]);
   const showTable = mode === "table";
   const projecting = left.busy || right.busy;
   const tableMatch = useMemo(
@@ -871,8 +876,8 @@ export function CompareFiles({
                   aria-checked={ignoreFormatting}
                   title={
                     ignoreFormatting
-                      ? "Turn off to edit or copy changes"
-                      : "Compare JSON values without formatting differences"
+                      ? "Keys are aligned within each object. Turn off to see the original order, edit or copy changes."
+                      : "Align matching keys and ignore formatting differences"
                   }
                   onClick={() => {
                     setFormattingUnavailableFor(undefined);
@@ -995,19 +1000,21 @@ export function CompareFiles({
                 );
               }}
             >
-              <CompareSource
-                leftId={leftFile.id}
-                rightId={rightFile.id}
-                left={leftFile.text}
-                right={rightFile.text}
-                leftBusy={left.busy}
-                rightBusy={right.busy}
-                hidden={showTable || ignoreFormatting}
-                dark={dark}
-                onEdit={(side, text) =>
-                  (side === "left" ? left : right).edit(text)
-                }
-              />
+              {(!ignoreFormatting || editablePair === filePair) && (
+                <CompareSource
+                  leftId={leftFile.id}
+                  rightId={rightFile.id}
+                  left={leftFile.text}
+                  right={rightFile.text}
+                  leftBusy={left.busy}
+                  rightBusy={right.busy}
+                  hidden={showTable || ignoreFormatting}
+                  dark={dark}
+                  onEdit={(side, text) =>
+                    (side === "left" ? left : right).edit(text)
+                  }
+                />
+              )}
               {!showTable && ignoreFormatting && (
                 <ReviewDiff
                   before={leftFile.text}
@@ -1017,6 +1024,7 @@ export function CompareFiles({
                   dark={dark}
                   readOnly
                   compact
+                  alignKeys
                   hideFormatSwitch
                   onFormattingUnavailable={() =>
                     setFormattingUnavailableFor(filePair)

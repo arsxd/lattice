@@ -1,3 +1,4 @@
+import { foldTrack } from "./foldTrack";
 import { useEffect, useRef, useState } from "react";
 import { MergeView } from "@codemirror/merge";
 import { getLocation } from "jsonc-parser";
@@ -32,6 +33,7 @@ import {
 
 const sourceExtensions = [
   lineNumbers(),
+  foldTrack,
   drawSelection(),
   highlightActiveLine(),
   diffEditorLayout,
